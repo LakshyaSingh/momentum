@@ -84,9 +84,12 @@ export function JobsOverlay() {
               — {quote.author}
             </p>
             {quote.source && (
-              <p className="mt-1 text-xs text-white/40">{quote.source}</p>
+              <p className="mt-1 text-xs text-white/60">{quote.source}</p>
             )}
-            <p className="mt-10 text-xs text-white/50">tap anywhere to continue</p>
+            <p className="mt-10 text-xs text-white/60">
+              <span className="[@media(hover:hover)]:hidden">Tap anywhere to continue</span>
+              <span className="hidden [@media(hover:hover)]:inline">Click anywhere or press Esc to continue</span>
+            </p>
           </motion.div>
         </motion.div>
       )}

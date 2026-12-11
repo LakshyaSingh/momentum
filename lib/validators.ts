@@ -109,3 +109,13 @@ export const QueuedJobUpdateSchema = QueuedJobSchema.partial().extend({
   id: z.string().min(1),
 });
 export type QueuedJobUpdate = z.infer<typeof QueuedJobUpdateSchema>;
+
+/**
+ * Bulk removal from the queue. Capped so a single request can't ask Postgres
+ * for an unbounded `IN (...)` list; the UI never sends more than the rows it
+ * has on screen.
+ */
+export const QueuedJobIdsSchema = z
+  .array(z.string().min(1))
+  .min(1, "Select at least one job")
+  .max(1000, "Too many jobs at once");

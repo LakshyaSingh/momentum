@@ -87,7 +87,7 @@ export function JobsQuoteBar() {
               <p className="line-clamp-2 flex-1 text-left text-[12px] italic leading-snug text-foreground/85 sm:text-sm">
                 {quote.text}
               </p>
-              <span className="hidden shrink-0 text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground sm:inline-block">
+              <span className="hidden shrink-0 text-xs font-medium uppercase tracking-wide text-muted-foreground sm:inline-block">
                 {quote.author}
               </span>
             </div>

@@ -323,7 +323,10 @@ export function ApplicationsView({
       return;
     }
 
-    pushQuery({ ...next, page: 1 });
+    // The URL param is `sort`, not `key`. Spreading `next` here used to pass
+    // `key` straight through, which the query builder ignores, so column sorts
+    // silently fell back to the date column.
+    pushQuery({ sort: next.key, dir: next.dir, page: 1 });
   }
 
   return (
@@ -360,6 +363,7 @@ export function ApplicationsView({
             <Button
               variant="outline"
               size="sm"
+              className="h-11 md:h-8"
               disabled={currentPage <= 1 || isPending}
               onClick={() => {
                 if (useClientSearch) {
@@ -378,6 +382,7 @@ export function ApplicationsView({
             <Button
               variant="outline"
               size="sm"
+              className="h-11 md:h-8"
               disabled={currentPage >= totalPages || isPending}
               onClick={() => {
                 if (useClientSearch) {

@@ -17,16 +17,19 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { deleteAccount, deleteAllApplications } from "@/app/actions/user";
 
 export function DangerZone() {
   const [confirmText, setConfirmText] = useState("");
   const [pending, start] = useTransition();
   const [open, setOpen] = useState(false);
+  const [confirmingClear, setConfirmingClear] = useState(false);
 
   function clearAll() {
     start(async () => {
       const res = await deleteAllApplications();
+      setConfirmingClear(false);
       toast.success(`Deleted ${res.count} application${res.count === 1 ? "" : "s"}`);
     });
   }
@@ -35,7 +38,7 @@ export function DangerZone() {
     <GlassCard className="border-red-500/20 p-6 sm:p-8">
       <div className="flex items-start gap-3">
         <div className="flex size-9 items-center justify-center rounded-xl bg-red-500/10 ring-1 ring-red-500/20">
-          <AlertTriangle className="size-4 text-red-500" />
+          <AlertTriangle className="size-4 text-danger" />
         </div>
         <div>
           <h2 className="text-base font-semibold tracking-tight">Danger zone</h2>
@@ -51,12 +54,22 @@ export function DangerZone() {
         <div>
           <p className="font-medium">Delete all applications</p>
           <p className="text-sm text-muted-foreground">
-            Keep your account, drop the data. Your queue is kept.
+            Keeps your account and your To apply list.
           </p>
         </div>
-        <Button variant="outline" onClick={clearAll} disabled={pending}>
-          <Trash2 className="size-4" /> Delete data
+        <Button variant="outline" onClick={() => setConfirmingClear(true)} disabled={pending}>
+          <Trash2 className="size-4" /> Delete applications…
         </Button>
+        <ConfirmDialog
+          open={confirmingClear}
+          onOpenChange={setConfirmingClear}
+          title="Delete all applications?"
+          description="Every application and its status history will be permanently removed. Your account and your To apply list stay. This can’t be undone."
+          confirmLabel="Delete all applications"
+          pendingLabel="Deleting…"
+          pending={pending}
+          onConfirm={clearAll}
+        />
       </div>
 
       <Separator className="my-5" />
@@ -71,7 +84,7 @@ export function DangerZone() {
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
             <Button variant="destructive">
-              <Trash2 className="size-4" /> Delete account
+              <Trash2 className="size-4" /> Delete account…
             </Button>
           </DialogTrigger>
           <DialogContent>

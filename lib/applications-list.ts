@@ -3,7 +3,10 @@ import { STATUS_ORDER } from "@/components/applications/status-pill";
 import type { ApplicationRow } from "@/components/applications/data-table";
 
 export const APPLICATIONS_PAGE_SIZE = 50;
-export const APPLICATIONS_CLIENT_INDEX_MAX = 5000;
+// Up to this many rows the whole list is downloaded once and searched in the
+// browser. Measured at ~640 bytes a row raw (well under half that gzipped), so
+// 20k rows is ~13 MB raw, ~2–3 MB on the wire, and a few tens of MB in memory.
+export const APPLICATIONS_CLIENT_INDEX_MAX = 20000;
 
 export type ApplicationsSortKey = "applicationDate" | "company" | "role" | "status";
 

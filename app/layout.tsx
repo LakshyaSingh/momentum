@@ -23,7 +23,11 @@ export const viewport: Viewport = {
   ],
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
+  // No maximumScale: capping it at 1 blocked pinch-zoom, which people with
+  // low vision rely on (WCAG 1.4.4). The usual reason for the cap, iOS Safari
+  // zooming into a focused field, doesn't apply here: Input and Textarea use
+  // 16px text, and Safari only auto-zooms fields smaller than that. Keep new
+  // text fields at 16px or larger on mobile rather than reintroducing the cap.
 };
 
 // Synchronous theme script. Runs in <head> before any body paint, so the very

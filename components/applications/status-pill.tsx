@@ -50,7 +50,7 @@ export function StatusPill({ status, className }: { status: ApplicationStatus; c
         className,
       )}
       style={{
-        color: `hsl(var(--status-${token}))`,
+        color: `hsl(var(--status-${token}-text))`,
         background: `hsl(var(--status-${token}) / 0.10)`,
         borderColor: `hsl(var(--status-${token}) / 0.25)`,
       }}

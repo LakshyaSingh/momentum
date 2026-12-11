@@ -4,7 +4,6 @@ import {
   ChevronUp,
   ExternalLink,
   Flame,
-  ImageIcon,
   MoreHorizontal,
   Plus,
   Search,
@@ -134,9 +133,14 @@ function QueueGlassScene({ rows }: { rows: QueuedJobRow[] }) {
         </SceneCard>
       ) : (
         <SceneCard className="overflow-hidden p-0">
+          <div className="flex min-h-12 items-center gap-3 border-b border-border/60 px-4 py-2">
+            <span className="size-4 shrink-0 rounded-md border border-input bg-background" />
+            <span className="text-xs text-muted-foreground">Select all</span>
+          </div>
           <ul className="divide-y divide-border/60">
             {rows.map((row) => (
               <li key={row.id} className="flex items-center gap-3 px-4 py-3">
+                <span className="size-4 shrink-0 rounded-md border border-input bg-background" />
                 <span className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-background/60 text-xs font-medium uppercase ring-1 ring-border/40">
                   {queuedJobLabel(row).slice(0, 2)}
                 </span>
@@ -238,7 +242,7 @@ export function ApplicationsGlassScene({
           <SceneCard className="overflow-hidden p-0">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-border/50 text-xs uppercase tracking-wider text-muted-foreground">
+                <tr className="border-b border-border/50 text-xs text-muted-foreground">
                   <SceneTableHeading label="Company" sortKey="company" query={query} />
                   <SceneTableHeading label="Role" sortKey="role" query={query} />
                   <SceneTableHeading label="Status" sortKey="status" query={query} />
@@ -448,7 +452,7 @@ export function CalendarGlassScene({
     <PrimaryGlassSceneFrame>
       <div className="space-y-8">
         <header className="space-y-1">
-          <h1 className="text-display-md font-semibold tracking-tight">Consistency</h1>
+          <h1 className="text-display-md font-semibold tracking-tight">Calendar</h1>
           <p className="text-muted-foreground">Every dot is a day you showed up.</p>
         </header>
 
@@ -472,7 +476,7 @@ export function CalendarGlassScene({
         <SceneCard className="overflow-hidden p-6">
           <div className="mb-5 flex items-baseline justify-between">
             <div>
-              <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Consistency</p>
+              <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Past year</p>
               <p className="mt-1 text-2xl font-medium tracking-tight">
                 {counts.size} <span className="text-sm font-normal text-muted-foreground">active days</span>
                 <span className="ml-3 text-sm font-normal text-muted-foreground">{heatmap.length} applications</span>
@@ -488,6 +492,8 @@ export function CalendarGlassScene({
               </div>
             ))}
           </div>
+          {/* Matches the heatmap's focused-day readout line. */}
+          <p className="mt-2 min-h-5" />
         </SceneCard>
       </div>
     </PrimaryGlassSceneFrame>
@@ -504,20 +510,13 @@ export function ImportGlassScene() {
             Drop your existing tracker. Excel, Numbers, Sheets, anything that exports to .xlsx or .csv.
           </p>
         </header>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="dashboard-scene-panel p-8 text-center">
+        <div>
+          <div className="dashboard-scene-panel px-8 py-12 text-center">
             <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-foreground/5 ring-1 ring-foreground/10">
               <UploadCloud className="size-7" />
             </div>
             <p className="mt-5 text-base font-medium tracking-tight">Drop your spreadsheet</p>
             <p className="mt-1 text-xs text-muted-foreground">.xlsx · .xls · .csv, or click to browse</p>
-          </div>
-          <div className="dashboard-scene-panel p-8 text-center opacity-60">
-            <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-foreground/5 ring-1 ring-foreground/10">
-              <ImageIcon className="size-7" />
-            </div>
-            <p className="mt-5 text-base font-medium tracking-tight">Screenshot import</p>
-            <p className="mt-1 text-xs text-muted-foreground">Coming soon</p>
           </div>
         </div>
       </div>
@@ -537,10 +536,14 @@ function analyticsBars(applications: AnalyticsApplication[]) {
 
 function productivitySceneValues(stats: ProductivityStats) {
   return [
-    { label: "Total", value: stats.total, sub: "applications logged" },
     { label: "Best day", value: stats.bestDay?.count ?? "-", sub: stats.bestDay ? formatDate(stats.bestDay.date) : "no data yet" },
     { label: "Per week", value: stats.avgPerWeek.toFixed(1), sub: "average" },
     { label: "Longest streak", value: stats.longestStreak, sub: stats.longestStreak === 1 ? "day" : "days" },
+    {
+      label: "Most active month",
+      value: stats.mostActiveMonth?.label ?? "-",
+      sub: stats.mostActiveMonth ? `${stats.mostActiveMonth.count} applications` : "no data yet",
+    },
     { label: "Response rate", value: `${Math.round(stats.responseRate * 100)}%`, sub: "anything beyond Applied" },
     { label: "Interview rate", value: `${Math.round(stats.interviewRate * 100)}%`, sub: "of all applications" },
   ];

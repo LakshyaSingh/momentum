@@ -89,7 +89,7 @@ function ImportRowFixPanel({
         </div>
       </div>
       {row._errors.length === 0 ? (
-        <p className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
+        <p className="flex items-center gap-1.5 text-xs text-success">
           <CheckCircle2 className="size-3.5" /> Ready to import
         </p>
       ) : (
@@ -148,7 +148,7 @@ export function ImportPreview({ rows, onUpdateRow }: ImportPreviewProps) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs">
-          <span className="inline-flex items-center gap-1.5 text-emerald-500">
+          <span className="inline-flex items-center gap-1.5 text-success">
             <CheckCircle2 className="size-3.5" /> {ok} valid
           </span>
           {bad > 0 && (
@@ -230,7 +230,7 @@ export function ImportPreview({ rows, onUpdateRow }: ImportPreviewProps) {
                     </td>
                     <td className="px-4 py-3">
                       {row._errors.length === 0 ? (
-                        <CheckCircle2 className="size-4 text-emerald-500" />
+                        <CheckCircle2 className="size-4 text-success" />
                       ) : (
                         <AlertCircle className="size-4 text-amber-500" />
                       )}

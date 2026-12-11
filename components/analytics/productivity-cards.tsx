@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Flame, Sparkles, TrendingUp, Trophy, Star, Mail } from "lucide-react";
+import { CalendarDays, Flame, TrendingUp, Trophy, Star, Mail } from "lucide-react";
 import { GlassCard } from "@/components/glass/glass-card";
 import { AnimatedNumber } from "@/components/dashboard/animated-number";
 import type { ProductivityStats } from "@/lib/analytics";
@@ -12,12 +12,6 @@ export function ProductivityCards({ stats }: { stats: ProductivityStats }) {
     value: React.ReactNode;
     sub?: string;
   }[] = [
-    {
-      label: "Total",
-      Icon: Sparkles,
-      value: <AnimatedNumber value={stats.total} className="text-display-md font-semibold tracking-tighter" />,
-      sub: "applications logged",
-    },
     {
       label: "Best day",
       Icon: Trophy,

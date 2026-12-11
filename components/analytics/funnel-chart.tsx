@@ -40,7 +40,7 @@ export function FunnelChart({ stages }: { stages: FunnelStage[] }) {
                   <span className="text-muted-foreground">
                     {s.count}
                     {i > 0 && (
-                      <span className="ml-2 text-xs text-muted-foreground/80">
+                      <span className="ml-2 text-xs text-muted-foreground">
                         {Math.round(conversion * 100)}%
                       </span>
                     )}

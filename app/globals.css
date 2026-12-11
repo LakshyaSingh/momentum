@@ -27,8 +27,13 @@
     --accent: 240 5% 95%;
     --accent-foreground: 240 10% 8%;
 
-    --destructive: 0 70% 55%;
+    /* 46% lightness keeps white button text at 5:1+ (WCAG AA). */
+    --destructive: 0 72% 46%;
     --destructive-foreground: 0 0% 100%;
+
+    /* Semantic text colours: 4.5:1+ on light surfaces. */
+    --success-text: 145 65% 28%;
+    --danger-text: 0 72% 42%;
 
     --border: 240 6% 90%;
     --input: 240 6% 90%;
@@ -44,6 +49,22 @@
     --status-rejected: 0 70% 60%;
     --status-ghosted: 240 4% 60%;
     --status-withdrawn: 30 60% 55%;
+
+    /*
+     * Status label text. The fills above are too light for 12px text on a
+     * light surface (2.3–3.1:1), so light mode labels use a deeper shade of
+     * the same hue (5.5:1+). Dark mode reuses the fill colour, which already
+     * passes on black.
+     */
+    --status-applied-text: 215 80% 42%;
+    --status-oa-text: 250 60% 50%;
+    --status-screen-text: 200 85% 32%;
+    --status-interview-text: 280 55% 45%;
+    --status-final-text: 320 60% 40%;
+    --status-offer-text: 145 65% 28%;
+    --status-rejected-text: 0 70% 42%;
+    --status-ghosted-text: 240 4% 40%;
+    --status-withdrawn-text: 30 75% 32%;
 
     /* Ambient bloom colours used by AmbientBackground */
     --bloom-1: 220 100% 70%;
@@ -79,8 +100,11 @@
     --accent: 240 6% 14%;
     --accent-foreground: 0 0% 98%;
 
-    --destructive: 0 70% 60%;
-    --destructive-foreground: 0 0% 98%;
+    --destructive: 0 72% 48%;
+    --destructive-foreground: 0 0% 100%;
+
+    --success-text: 145 60% 60%;
+    --danger-text: 0 85% 70%;
 
     --border: 240 6% 18%;
     --input: 240 6% 18%;
@@ -95,6 +119,16 @@
     --status-rejected: 0 75% 65%;
     --status-ghosted: 240 4% 55%;
     --status-withdrawn: 30 65% 60%;
+
+    --status-applied-text: var(--status-applied);
+    --status-oa-text: var(--status-oa);
+    --status-screen-text: var(--status-screen);
+    --status-interview-text: var(--status-interview);
+    --status-final-text: var(--status-final);
+    --status-offer-text: var(--status-offer);
+    --status-rejected-text: var(--status-rejected);
+    --status-ghosted-text: var(--status-ghosted);
+    --status-withdrawn-text: var(--status-withdrawn);
 
     --bloom-1: 220 100% 60%;
     --bloom-2: 280 85% 65%;

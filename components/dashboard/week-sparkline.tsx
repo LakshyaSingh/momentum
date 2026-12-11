@@ -81,7 +81,7 @@ export function WeekSparkline({ series: confirmed }: WeekSparklineProps) {
               </button>
             </div>
             <span
-              className={`text-[10px] uppercase tracking-wider ${isToday ? "text-foreground" : "text-muted-foreground"}`}
+              className={`text-xs uppercase tracking-wide ${isToday ? "text-foreground" : "text-muted-foreground"}`}
             >
               {dayLabel}
             </span>

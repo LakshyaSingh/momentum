@@ -28,22 +28,78 @@ function companyFromHostname(host: string): string | undefined {
   return BRAND_COMPANY_NAMES[brandHost] ?? slugToLabel(brandHost);
 }
 
-function parseWorkdayPath(pathname: string): ParsedJobFields {
+/**
+ * Company for a Workday posting, from the URL alone.
+ *
+ * The tenant subdomain (`nvidia` in `nvidia.wd5.myworkdayjobs.com`) is the
+ * reliable source. The career-site path segment often starts with the same
+ * name in its proper casing ("NVIDIAExternalCareerSite"), so it is used only
+ * to recover that casing — never as the company on its own, because it is
+ * just as often a generic label ("External-Careers", "CORPORATE-CAREERS").
+ */
+export function workdayCompanyFromUrl(url: URL): string | undefined {
+  const tenant = url.hostname.split(".")[0]?.toLowerCase();
+  if (!tenant || tenant === "www" || /^wd\d+$/.test(tenant)) return undefined;
+
+  const site = workdaySiteSegment(url.pathname);
+  if (site && site.toLowerCase().startsWith(tenant)) {
+    const cased = site.slice(0, tenant.length);
+    // Keep the site's casing only when it carries information (NVIDIA, eBay);
+    // an all-lowercase prefix adds nothing over the tenant label.
+    if (cased !== cased.toLowerCase()) return cased;
+  }
+  return BRAND_COMPANY_NAMES[tenant] ?? slugToLabel(tenant);
+}
+
+/** The career-site segment: the one before `/job/`, skipping a locale. */
+function workdaySiteSegment(pathname: string): string | undefined {
+  const segments = pathname.split("/").filter(Boolean);
+  const jobIndex = segments.findIndex((segment) => segment.toLowerCase() === "job");
+  const candidates = jobIndex === -1 ? segments : segments.slice(0, jobIndex);
+  return candidates.filter((segment) => !/^[a-z]{2}-[A-Z]{2}$/.test(segment)).pop();
+}
+
+/**
+ * Turn a Workday location slug into a readable place:
+ *   "US-CA-Santa-Clara"               -> "Santa Clara, CA"
+ *   "USA-CA-Pleasanton"               -> "Pleasanton, CA"
+ *   "San-Francisco-CA-United-States"  -> "San Francisco, CA"
+ *   "IN-KA-Bangalore"                 -> "Bangalore, KA, IN"
+ *   "London"                          -> "London"
+ */
+export function workdayLocationFromSlug(slug: string): string | undefined {
+  const parts = decodeURIComponent(slug).split("-").filter(Boolean);
+  if (parts.length === 0) return undefined;
+  const isCode = (part: string) => /^[A-Z]{2,3}$/.test(part);
+
+  // Country-State-City (Workday's most common shape; country may be US or USA).
+  if (parts.length >= 3 && isCode(parts[0]!) && isCode(parts[1]!)) {
+    const city = parts.slice(2).join(" ");
+    return /^USA?$/.test(parts[0]!) ? `${city}, ${parts[1]}` : `${city}, ${parts[1]}, ${parts[0]}`;
+  }
+
+  // City-State-United-States.
+  const words = [...parts];
+  if (words.length >= 3 && words.slice(-2).join(" ").toLowerCase() === "united states") {
+    words.splice(-2);
+  }
+  const last = words[words.length - 1]!;
+  if (words.length >= 2 && isCode(last)) {
+    return `${words.slice(0, -1).join(" ")}, ${last}`;
+  }
+  return words.join(" ");
+}
+
+export function parseWorkdayPath(pathname: string): ParsedJobFields {
   const match = pathname.match(/\/job\/([^/]+)\/([^/?#]+)/i);
-  if (!match) return {};
+  if (!match) {
+    // Some postings omit the location segment: /job/<Title>_<ReqId>.
+    const titleOnly = pathname.match(/\/job\/([^/?#]+)\/?$/i);
+    return titleOnly ? { role: slugToLabel(titleOnly[1]!.replace(/_[A-Z0-9-]+$/i, "")) } : {};
+  }
 
-  const locationSlug = match[1] ?? "";
-  const titleSlug = match[2] ?? "";
-
-  const location = locationSlug
-    .split("-")
-    .map((part) => (/^[A-Z]{2}$/.test(part) ? part : slugToLabel(part)))
-    .join(", ")
-    .replace(/, ([A-Z]{2}), /, ", $1 · ");
-
-  const role = slugToLabel(titleSlug.replace(/_[A-Z0-9]+$/i, ""));
-
-  return { role, location };
+  const role = slugToLabel(match[2]!.replace(/_[A-Z0-9-]+$/i, ""));
+  return { role, location: workdayLocationFromSlug(match[1]!) };
 }
 
 function parseSmartRecruiters(pathname: string): ParsedJobFields {
@@ -111,13 +167,8 @@ export function extractUrlFields(url: string): ParsedJobFields {
       };
     }
 
-    if (host.includes("myworkdayjobs.com")) {
-      const companySegment = segments.find((segment) => /careers/i.test(segment));
-      const workday = parseWorkdayPath(parsed.pathname);
-      if (companySegment) {
-        workday.company = slugToLabel(companySegment.replace(/careers/i, ""));
-      }
-      return workday;
+    if (host.endsWith("myworkdayjobs.com")) {
+      return { ...parseWorkdayPath(parsed.pathname), company: workdayCompanyFromUrl(parsed) };
     }
 
     if (host.includes("smartrecruiters.com")) {

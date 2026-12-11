@@ -13,13 +13,29 @@ const CITY_STATE_PATTERN =
 const REMOTE_NEGATION =
   /remote[- ]only|not\s+(?:a\s+)?(?:fit|open|available)|no\s+remote|non[- ]remote|not\s+remote/i;
 
+/**
+ * Region codes accepted after "City, ". Without this list any two capitals
+ * passed, so department names like "Engineering, QA" or "Systems, IT" were
+ * read as places. US states, DC and territories, Canadian provinces, and the
+ * two country codes job pages commonly use in that slot.
+ */
+const REGION_CODES = new Set(
+  (
+    "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY " +
+    "DC PR VI GU AS MP " +
+    "AB BC MB NB NL NS NT NU ON PE QC SK YT " +
+    "UK US"
+  ).split(" "),
+);
+
 function extractCityStateLocations(text: string): string[] {
   const matches: string[] = [];
   let match: RegExpExecArray | null;
 
   while ((match = CITY_STATE_PATTERN.exec(text)) !== null) {
     const candidate = cleanText(match[1]);
-    if (candidate && isLikelyCityStateLocation(candidate)) {
+    const region = candidate?.slice(-2);
+    if (candidate && region && REGION_CODES.has(region) && isLikelyCityStateLocation(candidate)) {
       matches.push(candidate);
     }
   }
@@ -27,7 +43,8 @@ function extractCityStateLocations(text: string): string[] {
   return matches;
 }
 
-function extractWorkArrangement(text: string): string | undefined {
+export function extractWorkArrangement(text: string | undefined): string | undefined {
+  if (!text) return undefined;
   const patterns: Array<{ regex: RegExp; label: string }> = [
     { regex: /\b(hybrid)\b/i, label: "Hybrid" },
     { regex: /\b(on[- ]site)\b/i, label: "On-site" },

@@ -87,6 +87,18 @@ export async function fetchJobPageHtml(url: string): Promise<string> {
       },
     });
 
+    // Cloudflare's bot protection answers automated clients with a challenge
+    // page and tags it `cf-mitigated: challenge`. Workday's career sites send
+    // that with status 429, which would otherwise read as "rate-limited" and
+    // suggest waiting — but retrying never helps; the block is on the client.
+    if (response.headers.get("cf-mitigated") === "challenge") {
+      throw new JobParseError(
+        "blocked",
+        "That site blocks automated reading. Enter the details manually.",
+        response.status,
+      );
+    }
+
     if (!response.ok) {
       throw statusToError(response.status, url);
     }

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import {
   ApplicationSchema,
+  QueuedJobIdsSchema,
   QueuedJobSchema,
   QueuedJobUpdateSchema,
   type QueuedJobInput,
@@ -155,6 +156,36 @@ export async function deleteQueuedJob(
     return { ok: true };
   } catch (err) {
     console.error("deleteQueuedJob failed", err);
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+/**
+ * Remove several queued jobs in one statement.
+ *
+ * A single `deleteMany` is atomic, so there is no partial-failure state to
+ * report: either every matching row is gone or none is. `deleted` can still be
+ * lower than the number of ids sent when some rows were already removed (in
+ * another tab, say) or belong to another user — both are fine to drop from the
+ * list, so the client treats every requested id as removed on success.
+ */
+export async function deleteQueuedJobs(
+  ids: string[],
+): Promise<{ ok: true; deleted: number } | { ok: false; error: string }> {
+  try {
+    const user = await requireUser();
+    const parsed = QueuedJobIdsSchema.safeParse(ids);
+    if (!parsed.success) {
+      return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid selection" };
+    }
+    const uniqueIds = [...new Set(parsed.data)];
+    const { count } = await prisma.queuedJob.deleteMany({
+      where: { id: { in: uniqueIds }, userId: user.id },
+    });
+    revalidateQueueSurfaces();
+    return { ok: true, deleted: count };
+  } catch (err) {
+    console.error("deleteQueuedJobs failed", err);
     return { ok: false, error: errorMessage(err) };
   }
 }

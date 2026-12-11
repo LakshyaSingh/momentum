@@ -15,6 +15,12 @@ import { GlassCard } from "@/components/glass/glass-card";
 
 export function ApplicationsOverTime({ data, range }: { data: SeriesPoint[]; range: string }) {
   const total = data.reduce((s, p) => s + p.count, 0);
+  const peak = data.reduce<SeriesPoint | null>((best, p) => (!best || p.count > best.count ? p : best), null);
+  // Screen readers get the chart's takeaway rather than hundreds of SVG nodes.
+  const summary =
+    total === 0
+      ? `No applications in ${range}.`
+      : `${total} application${total === 1 ? "" : "s"} in ${range}. Busiest: ${peak?.label}, ${peak?.count}.`;
   return (
     <GlassCard className="overflow-hidden p-6">
       <div className="mb-4 flex items-center justify-between">
@@ -27,7 +33,22 @@ export function ApplicationsOverTime({ data, range }: { data: SeriesPoint[]; ran
           </p>
         </div>
       </div>
-      <div className="h-64 w-full">
+      <div className="relative h-64 w-full" role="img" aria-label={summary}>
+        {total === 0 && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 text-center">
+            {range === "all time" ? (
+              <>
+                <p className="text-sm font-medium">No applications yet</p>
+                <p className="text-sm text-muted-foreground">Log one and it shows up here.</p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-medium">No applications in {range}</p>
+                <p className="text-sm text-muted-foreground">Choose a longer range to see your history.</p>
+              </>
+            )}
+          </div>
+        )}
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data} margin={{ top: 5, right: 0, bottom: 0, left: -20 }}>
             <defs>

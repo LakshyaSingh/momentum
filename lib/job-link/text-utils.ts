@@ -57,7 +57,11 @@ export function isLikelyRole(value: string): boolean {
 
 export function stripJobBoardSuffix(title: string): string {
   return title
-    .replace(/\s*[|\u2013\u2014-]\s*(LinkedIn|Indeed|Glassdoor|ZipRecruiter|Monster|Careers|Jobs)\s*$/i, "")
+    // "| LinkedIn", "| LinkedIn Jobs" (LinkedIn's 2026 title format), "- Indeed.com".
+    .replace(
+      /\s*[|\u2013\u2014-]\s*(?:(?:LinkedIn|Indeed|Glassdoor|ZipRecruiter|Monster)(?:\.com)?(?:\s+Jobs)?|Careers|Jobs)\s*$/i,
+      "",
+    )
     .replace(/\s*\|\s*Apply Now\s*$/i, "")
     .replace(/^Job Application for\s+/i, "")
     .replace(/^Apply for\s+/i, "")

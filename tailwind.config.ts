@@ -66,6 +66,9 @@ const config: Config = {
           DEFAULT: "hsl(var(--destructive))",
           foreground: "hsl(var(--destructive-foreground))",
         },
+        // Text-only semantic colours, tuned per appearance for 4.5:1.
+        success: "hsl(var(--success-text))",
+        danger: "hsl(var(--danger-text))",
         muted: {
           DEFAULT: "hsl(var(--muted))",
           foreground: "hsl(var(--muted-foreground))",

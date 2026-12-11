@@ -40,7 +40,7 @@ export default async function AuthorizePage({
   if (!authorizationId) {
     return (
       <ConsentShell title="Nothing to authorize">
-        <GlassCard className="border-red-500/20 bg-red-500/5 p-4 text-sm text-red-600 dark:text-red-400">
+        <GlassCard className="border-red-500/20 bg-red-500/5 p-4 text-sm text-danger">
           This link is missing an authorization request. Start again from your AI
           client&apos;s connection screen.
         </GlassCard>
@@ -69,7 +69,7 @@ export default async function AuthorizePage({
   if (!supabase) {
     return (
       <ConsentShell title="Authorization unavailable">
-        <GlassCard className="border-red-500/20 bg-red-500/5 p-4 text-sm text-red-600 dark:text-red-400">
+        <GlassCard className="border-red-500/20 bg-red-500/5 p-4 text-sm text-danger">
           Could not reach the authorization server. Try again.
         </GlassCard>
       </ConsentShell>
@@ -82,7 +82,7 @@ export default async function AuthorizePage({
   if (detailsError || !data) {
     return (
       <ConsentShell title="Authorization expired">
-        <GlassCard className="border-red-500/20 bg-red-500/5 p-4 text-sm text-red-600 dark:text-red-400">
+        <GlassCard className="border-red-500/20 bg-red-500/5 p-4 text-sm text-danger">
           {detailsError?.message ??
             "This authorization request is no longer valid. Start again from your AI client."}
         </GlassCard>
@@ -107,7 +107,7 @@ export default async function AuthorizePage({
       </p>
 
       {error && (
-        <GlassCard className="border-red-500/20 bg-red-500/5 p-4 text-sm text-red-600 dark:text-red-400">
+        <GlassCard className="border-red-500/20 bg-red-500/5 p-4 text-sm text-danger">
           {error}
         </GlassCard>
       )}
@@ -117,7 +117,7 @@ export default async function AuthorizePage({
         <ul className="space-y-2">
           {scopes.map((scope) => (
             <li key={scope} className="flex items-start gap-2 text-sm text-foreground/80">
-              <span aria-hidden className="mt-1 text-emerald-500">
+              <span aria-hidden className="mt-1 text-success">
                 ✓
               </span>
               <span>{SCOPE_LABELS[scope] ?? scope}</span>

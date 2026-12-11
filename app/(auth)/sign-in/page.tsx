@@ -20,13 +20,13 @@ export default async function SignInPage({
       </div>
 
       {verified && (
-        <GlassCard className="border-emerald-500/20 bg-emerald-500/5 p-4 text-sm text-emerald-700 dark:text-emerald-300">
+        <GlassCard className="border-emerald-500/20 bg-emerald-500/5 p-4 text-sm text-success">
           Your email is confirmed. Sign in with Google to continue.
         </GlassCard>
       )}
 
       {error && (
-        <GlassCard className="border-red-500/20 bg-red-500/5 p-4 text-sm text-red-600 dark:text-red-400">
+        <GlassCard className="border-red-500/20 bg-red-500/5 p-4 text-sm text-danger">
           {error}
         </GlassCard>
       )}

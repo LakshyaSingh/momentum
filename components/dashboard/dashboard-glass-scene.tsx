@@ -61,7 +61,7 @@ export function DashboardGlassScene(props: DashboardGlassSceneProps) {
           <SceneCard className="p-6">
             <div className="mb-5 flex items-center justify-between">
               <div>
-                <h2 className="text-sm font-medium text-muted-foreground">Last 7 days</h2>
+                <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Last 7 days</h2>
                 <p className="mt-1 text-xl font-medium tracking-tight">
                   {props.weekTotal} application{props.weekTotal === 1 ? "" : "s"}
                 </p>
@@ -196,7 +196,7 @@ function SceneWeekSparkline({ days }: { days: Day[] }) {
                 style={{ height: `${height}%`, minHeight: 2 }}
               />
             </div>
-            <span className={`text-[10px] uppercase tracking-wider ${isToday ? "text-foreground" : "text-muted-foreground"}`}>
+            <span className={`text-xs uppercase tracking-wide ${isToday ? "text-foreground" : "text-muted-foreground"}`}>
               {day.date.toLocaleDateString("en-US", { weekday: "short" }).slice(0, 1)}
             </span>
           </div>
@@ -210,8 +210,8 @@ function SceneRecentApplications({ rows }: { rows: ApplicationRow[] }) {
   return (
     <SceneCard className="p-4 sm:p-6">
       <header className="mb-4 flex items-center justify-between">
-        <h2 className="text-sm font-medium tracking-tight text-muted-foreground">Recent</h2>
-        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+        <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Recent</h2>
+        <span className="-my-1.5 -mr-2 inline-flex min-h-7 items-center gap-1 px-2 py-1.5 text-xs text-muted-foreground">
           See all <ArrowRight className="size-3" />
         </span>
       </header>

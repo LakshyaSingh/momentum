@@ -98,7 +98,7 @@ function buildLayers(html: string, url: string, $: CheerioAPI): RawLayer[] {
 
   // 8. Body text patterns (lowest base confidence — only contributes when
   //    nothing else found the field).
-  const bodyText = $("body").text().replace(/\s+/g, " ").trim();
+  const bodyText = ownContentText($);
   const text: Partial<ParsedJobFields> = {
     salary: extractSalaryFromText(bodyText),
     location: extractLocationFromText(bodyText),
@@ -107,6 +107,41 @@ function buildLayers(html: string, url: string, $: CheerioAPI): RawLayer[] {
   if (hasAnyField(text)) layers.push({ source: "text", fields: text });
 
   return layers;
+}
+
+/**
+ * Headings that introduce other jobs, not this one. LinkedIn's "Similar jobs"
+ * list is chosen by the *viewer's* location — fetched from the server in
+ * Virginia it filled with Ashburn and Osborne, VA — so a remote posting with
+ * no city of its own picked one of those up from the body-text scan.
+ */
+const OTHER_JOBS_HEADING =
+  /^(similar jobs|people also viewed|related jobs|more jobs|other (open )?(jobs|roles|positions|openings)|recommended jobs|jobs you may (also )?like|explore (more|other) jobs|more open roles|you may also like)/i;
+
+const OTHER_JOBS_SELECTOR = [
+  "nav",
+  "footer",
+  "aside",
+  "script",
+  "style",
+  "noscript",
+  "[class*='similar-jobs']",
+  "[class*='people-also-viewed']",
+  "[class*='related-jobs']",
+  "[class*='recommended-jobs']",
+  "[class*='more-jobs']",
+].join(", ");
+
+/** Body text with navigation, footers and other jobs' listings removed. */
+function ownContentText($: CheerioAPI): string {
+  const $own = cheerio.load($.html());
+  $own(OTHER_JOBS_SELECTOR).remove();
+  $own("h1, h2, h3, h4").each((_, heading) => {
+    if (!OTHER_JOBS_HEADING.test($own(heading).text().trim())) return;
+    const section = $own(heading).closest("section");
+    (section.length > 0 ? section : $own(heading).parent()).remove();
+  });
+  return $own("body").text().replace(/\s+/g, " ").trim();
 }
 
 function hasAnyField(fields: Partial<ParsedJobFields> | undefined): boolean {

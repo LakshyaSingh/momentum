@@ -1,6 +1,6 @@
 import type { CheerioAPI } from "cheerio";
 import { firstLikelyRecruiterName } from "@/lib/job-link/field-validators";
-import { extractSalaryFromText } from "@/lib/job-link/text-patterns";
+import { extractSalaryFromText, extractWorkArrangement } from "@/lib/job-link/text-patterns";
 import { cleanText, parseTitleTag } from "@/lib/job-link/text-utils";
 import type { AtsAdapter } from "@/lib/job-link/adapters/types";
 
@@ -29,12 +29,30 @@ export const linkedinAdapter: AtsAdapter = {
 
     const fromTitle = ogTitle ? parseTitleTag(ogTitle) : {};
 
+    // The posting's own location is the first top-card bullet ("United
+    // States", "Austin, TX"). Remote postings only say the country here, so
+    // when the posting's own title or description calls it remote, say
+    // "Remote". Never read the rest of the page: its "Similar jobs" list is
+    // picked by the viewer's location, i.e. our server's.
+    const topCard = cleanText($(".topcard__flavor--bullet").first().text());
+    const ownLocation = topCard ?? fromTitle.location;
+    const ownDescription = cleanText(
+      $(".show-more-less-html__markup, .description__text").first().text(),
+    );
+    const arrangement = extractWorkArrangement(
+      [ogTitle, ownDescription].filter(Boolean).join(" \n "),
+    );
+    const location =
+      arrangement === "Remote" && (!ownLocation || !ownLocation.includes(","))
+        ? "Remote"
+        : ownLocation;
+
     return {
       source: "ats:linkedin",
       fields: {
         role: fromTitle.role,
         company: fromTitle.company,
-        location: fromTitle.location,
+        location,
         salary:
           extractSalaryFromText(description) ??
           extractSalaryFromText(

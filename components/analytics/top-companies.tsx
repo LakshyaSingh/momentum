@@ -26,7 +26,7 @@ export function TopCompanies({ rows }: TopCompaniesProps) {
                 <span className="text-muted-foreground">
                   {row.total}{" "}
                   {row.positive > 0 && (
-                    <span className="text-emerald-500">· {row.positive} positive</span>
+                    <span className="text-success">· {row.positive} positive</span>
                   )}
                 </span>
               </div>

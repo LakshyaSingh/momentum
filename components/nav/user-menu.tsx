@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut, Settings as SettingsIcon, User as UserIcon } from "lucide-react";
+import { LogOut, Settings as SettingsIcon, Upload, User as UserIcon } from "lucide-react";
 import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -24,7 +24,10 @@ export function UserMenu({ user }: { user: SessionUser }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="rounded-full focus:outline-none focus:ring-2 focus:ring-foreground/20">
+      <DropdownMenuTrigger
+        aria-label="Account menu"
+        className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
+      >
         <Avatar>
           {user.image && <AvatarImage src={user.image} alt={user.name ?? user.email} />}
           <AvatarFallback>{initials || <UserIcon className="size-3.5" />}</AvatarFallback>
@@ -34,12 +37,16 @@ export function UserMenu({ user }: { user: SessionUser }) {
         <DropdownMenuLabel className="text-foreground">
           <div className="flex flex-col">
             <span className="text-sm font-medium normal-case tracking-normal">{user.name ?? "Job seeker"}</span>
-            <span className="truncate text-[11px] font-normal normal-case tracking-normal text-muted-foreground">
+            <span className="truncate text-xs font-normal normal-case tracking-normal text-muted-foreground">
               {user.email}
             </span>
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {/* Import is in the desktop nav; the mobile tab bar leaves it here. */}
+        <DropdownMenuItem asChild className="md:hidden">
+          <Link href="/import"><Upload className="mr-2 size-4" /> Import</Link>
+        </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link href="/settings"><SettingsIcon className="mr-2 size-4" /> Settings</Link>
         </DropdownMenuItem>

@@ -43,8 +43,8 @@ export function RecentApplications({ rows }: { rows: ApplicationRow[] }) {
   return (
     <GlassCard className="p-4 sm:p-6">
       <header className="mb-4 flex items-center justify-between">
-        <h2 className="text-sm font-medium tracking-tight text-muted-foreground">Recent</h2>
-        <Link href="/applications" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+        <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Recent</h2>
+        <Link href="/applications" className="-my-1.5 -mr-2 inline-flex min-h-7 items-center gap-1 rounded-full px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
           See all <ArrowRight className="size-3" />
         </Link>
       </header>

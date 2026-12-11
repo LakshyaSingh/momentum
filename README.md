@@ -27,6 +27,11 @@ rejection lands, with no human typing involved.
 recruiter screen, interview, final round, offer, rejected, ghosted, withdrawn), with a rich
 create/edit sheet, per-application status timeline, and optimistic updates.
 
+**To apply queue.** Paste links while browsing and they are saved straight away, then filled in
+in the background. Saved jobs live in their own table, so they never move the streak, goal, or
+analytics until you mark them applied; doing so is instant and dates the application today. Rows can
+be selected and deleted in bulk.
+
 **Habit engine.** Timezone-aware streak tracking computed from the user's own local day boundaries, a
 daily-goal ring, a week sparkline, and milestone celebrations at 3, 7, 14, 30, and 100 days.
 
@@ -47,7 +52,9 @@ and a transactional insert so a partial failure cannot leave half a file committ
 
 **Design system.** A "liquid glass" component layer built on layered translucency and backdrop blur,
 an ambient mesh background, and a floating adaptive nav. Motion respects `prefers-reduced-motion`
-throughout.
+throughout. On phones the applications table becomes a list with a
+Sort menu. Status colors meet WCAG AA contrast, deletes ask for confirmation, pinch-zoom stays
+enabled, and the calendar heatmap is a single Tab stop driven by the arrow keys.
 
 ## AI agent integration (MCP)
 

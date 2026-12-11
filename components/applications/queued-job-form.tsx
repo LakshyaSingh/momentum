@@ -145,7 +145,7 @@ export function QueuedJobForm({
         <Textarea rows={3} {...register("notes")} />
       </Field>
 
-      {serverError && <p className="text-sm text-red-500">{serverError}</p>}
+      {serverError && <p className="text-sm text-danger">{serverError}</p>}
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         {onCancel && (
@@ -185,7 +185,7 @@ function Field({
     <div className={cn("space-y-1.5", className)}>
       <Label>{label}</Label>
       {children}
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <p className="text-xs text-danger">{error}</p>}
     </div>
   );
 }

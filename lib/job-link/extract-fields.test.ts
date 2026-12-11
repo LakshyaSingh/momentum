@@ -3,7 +3,7 @@ import { extractJobFieldsFromHtml, extractJobFieldsFromUrl } from "@/lib/job-lin
 import { extractLocationFromText, extractSalaryFromText } from "@/lib/job-link/text-patterns";
 import { isUsefulSalary, normalizeSalary } from "@/lib/job-link/field-validators";
 import { parseTitleTag } from "@/lib/job-link/text-utils";
-import { extractUrlFields } from "@/lib/job-link/url-heuristics";
+import { extractUrlFields, workdayLocationFromSlug } from "@/lib/job-link/url-heuristics";
 import {
   formatSalaryDisplay,
   parseSalary,
@@ -244,10 +244,33 @@ if (zeroJson.ok) {
 }
 
 const workday = extractUrlFields(
-  "https://company.myworkdayjobs.com/en-US/AcmeCareers/job/San-Francisco-CA-United-States/Senior-Engineer_JR123",
+  "https://acme.wd1.myworkdayjobs.com/en-US/AcmeCareers/job/San-Francisco-CA-United-States/Senior-Engineer_JR123",
 );
 assert.equal(workday.company, "Acme");
-assert.match(workday.role ?? "", /Senior Engineer/i);
+assert.equal(workday.role, "Senior Engineer");
+assert.equal(workday.location, "San Francisco, CA");
+
+// URL-only fallback (used when Workday's bot protection blocks the fetch).
+// Regression: the "careers" match inside "ExternalCareerSite" produced
+// "NVIDIAExternalite", and the location read "US, CA · Santa, Clara".
+const workdayNvidia = extractUrlFields(
+  "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/US-CA-Santa-Clara/Senior-Deep-Learning-Engineer_JR2029932",
+);
+assert.equal(workdayNvidia.company, "NVIDIA");
+assert.equal(workdayNvidia.role, "Senior Deep Learning Engineer");
+assert.equal(workdayNvidia.location, "Santa Clara, CA");
+
+// A generic site label must not become the company in the URL fallback either.
+const workdayCorpUrl = extractUrlFields(
+  "https://northwesternmutual.wd5.myworkdayjobs.com/en-US/CORPORATE-CAREERS/job/Product-Manager_JR-43483",
+);
+assert.equal(workdayCorpUrl.company, "Northwesternmutual");
+assert.equal(workdayCorpUrl.role, "Product Manager");
+
+assert.equal(workdayLocationFromSlug("USA-CA-Pleasanton"), "Pleasanton, CA");
+assert.equal(workdayLocationFromSlug("IN-KA-Bangalore"), "Bangalore, KA, IN");
+assert.equal(workdayLocationFromSlug("London"), "London");
+assert.equal(workdayLocationFromSlug("Remote-USA"), "Remote, USA");
 
 const linkedInHtml = `
 <html>
@@ -745,5 +768,62 @@ assert.equal(
   ),
   "https://jobs.ashbyhq.com/foobar/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
 );
+
+// LinkedIn 2026 title format: "Role at Company — Location | LinkedIn Jobs"
+assert.deepEqual(parseTitleTag("Product Manager at Suppli — United States | LinkedIn Jobs"), {
+  role: "Product Manager",
+  company: "Suppli",
+  location: "United States",
+});
+
+// A remote LinkedIn posting must not take a city from the "Similar jobs" list,
+// which LinkedIn picks from the viewer's (our server's) location.
+const linkedInRemoteHtml = `
+<!doctype html><html><head>
+  <title>Product Manager at Suppli — United States | LinkedIn Jobs</title>
+  <meta property="og:title" content="Product Manager at Suppli — United States | LinkedIn Jobs" />
+</head><body>
+  <section class="top-card-layout">
+    <h1>Product Manager</h1>
+    <span class="topcard__flavor">Suppli</span>
+    <span class="topcard__flavor topcard__flavor--bullet">United States</span>
+  </section>
+  <div class="show-more-less-html__markup">This is a fully remote role. Work from anywhere in the US.</div>
+  <section>
+    <h2>Similar jobs</h2>
+    <ul>
+      <li>Product Manager · Acme · Osborne, VA</li>
+      <li>Product Manager · Beta · Ashburn, VA</li>
+      <li>Product Manager · Gamma · Ashburn, VA</li>
+    </ul>
+  </section>
+</body></html>`;
+const linkedInRemote = extractJobFieldsFromHtml(linkedInRemoteHtml, "https://www.linkedin.com/jobs/view/4500047161/");
+assert.equal(linkedInRemote.ok, true);
+if (linkedInRemote.ok) {
+  assert.equal(linkedInRemote.fields.location, "Remote");
+  assert.equal(linkedInRemote.fields.company, "Suppli");
+}
+
+// Same page without the remote wording keeps the posting's own location.
+const linkedInCountry = extractJobFieldsFromHtml(
+  linkedInRemoteHtml.replace("This is a fully remote role. Work from anywhere in the US.", "Join our team."),
+  "https://www.linkedin.com/jobs/view/4500047161/",
+);
+assert.equal(linkedInCountry.ok && linkedInCountry.fields.location, "United States");
+
+// Generic pages: other jobs' listings and footers don't supply a location.
+const relatedJobsHtml = `
+<!doctype html><html><head><title>Data Engineer - Widgets Inc</title></head><body>
+  <main><h1>Data Engineer</h1><p>We are a remote-first team.</p></main>
+  <section><h3>Other open roles</h3><p>Designer, Austin, TX</p><p>Analyst, Austin, TX</p></section>
+  <footer>Widgets Inc, 1 Main St, Reston, VA</footer>
+</body></html>`;
+const relatedJobs = extractJobFieldsFromHtml(relatedJobsHtml, "https://widgets.example.com/jobs/data-engineer");
+assert.equal(relatedJobs.ok && relatedJobs.fields.location, "Remote");
+
+// Two capitals are only a region when they name one.
+assert.equal(extractLocationFromText("Team: Engineering, QA. Department: Systems, IT."), undefined);
+assert.equal(extractLocationFromText("Based in Austin, TX with travel."), "Austin, TX");
 
 console.log("job-link parser tests passed");

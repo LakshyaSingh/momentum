@@ -113,7 +113,7 @@ async function DashboardBody({
         <GlassCard className="p-6">
           <div className="mb-5 flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-medium text-muted-foreground">Last 7 days</h2>
+              <h2 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Last 7 days</h2>
               <p className="mt-1 text-xl font-medium tracking-tight">
                 <LiveCount
                   value={weekTotal}

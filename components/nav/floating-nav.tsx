@@ -11,7 +11,6 @@ import {
   Upload,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { NavLink } from "@/components/nav/nav-link";
 import { UserMenu } from "@/components/nav/user-menu";
 import type { SessionUser } from "@/lib/auth";
@@ -30,6 +29,11 @@ const links = [
   { href: "/calendar", label: "Calendar", icon: Calendar },
   { href: "/import", label: "Import", icon: Upload },
 ];
+
+// The mobile tab bar keeps to the four sections people return to. Import is a
+// one-off setup task, so on mobile it lives in the account menu instead, which
+// leaves room for every tab to carry a text label.
+const mobileTabs = links.filter((link) => link.href !== "/import");
 
 export function FloatingNav({ user }: { user: SessionUser }) {
   const pathname = usePathname();
@@ -85,7 +89,6 @@ export function FloatingNav({ user }: { user: SessionUser }) {
               </nav>
             </LayoutGroup>
             <span className="h-5 w-px bg-border/70" />
-            <ThemeToggle />
             <UserMenu user={user} />
           </div>
         </MomentumGlass>
@@ -123,8 +126,7 @@ export function FloatingNav({ user }: { user: SessionUser }) {
               mobile
             />
           )}
-          <div className="relative z-10 flex items-center gap-1">
-            <ThemeToggle />
+          <div className="relative z-10 flex items-center">
             <UserMenu user={user} />
           </div>
         </MomentumGlass>
@@ -149,16 +151,15 @@ export function FloatingNav({ user }: { user: SessionUser }) {
           )}
           <div className="relative z-10 flex items-center">
             <LayoutGroup id="floating-nav-mobile">
-              {links.map((link) => {
+              {mobileTabs.map((link) => {
                 const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
                 return (
                   <NavLink
                     key={link.href}
                     href={link.href}
-                    aria-label={link.label}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "relative inline-flex size-11 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-[color,transform,opacity] duration-150 active:scale-90 active:opacity-70",
+                      "relative inline-flex h-12 w-[78px] touch-manipulation flex-col items-center justify-center gap-0.5 rounded-full text-muted-foreground transition-[color,transform,opacity] duration-150 active:scale-95 active:opacity-70",
                       active && "text-foreground",
                     )}
                   >
@@ -170,6 +171,7 @@ export function FloatingNav({ user }: { user: SessionUser }) {
                       />
                     )}
                     <link.icon className="relative size-5" />
+                    <span className="relative text-[11px] font-medium leading-none">{link.label}</span>
                   </NavLink>
                 );
               })}

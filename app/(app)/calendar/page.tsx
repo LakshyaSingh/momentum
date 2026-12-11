@@ -16,7 +16,7 @@ export default async function CalendarPage() {
   return (
     <div className="space-y-8">
       <header className="space-y-1">
-        <h1 className="text-display-md font-semibold tracking-tight">Consistency</h1>
+        <h1 className="text-display-md font-semibold tracking-tight">Calendar</h1>
         <p className="text-muted-foreground">Every dot is a day you showed up.</p>
       </header>
 

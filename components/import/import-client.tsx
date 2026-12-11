@@ -222,7 +222,7 @@ export function ImportClient() {
               Date format
             </p>
             <p className="text-sm text-muted-foreground">
-              How dates like <code className="rounded bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-[11px]">5/12/26</code> should be read.
+              How dates like <code className="rounded bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-xs">5/12/26</code> should be read.
             </p>
           </div>
           <div className="inline-flex rounded-full border border-border/60 bg-foreground/[0.03] p-1 text-xs">

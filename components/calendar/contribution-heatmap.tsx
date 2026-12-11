@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Popover, PopoverContent, PopoverAnchor } from "@/components/ui/popover";
 import { GlassCard } from "@/components/glass/glass-card";
 import { StatusPill } from "@/components/applications/status-pill";
@@ -8,6 +8,9 @@ import { isoDateKey } from "@/lib/utils";
 import type { HeatmapApplication } from "@/lib/calendar-data";
 
 export type { HeatmapApplication };
+
+/** Width of the Mon/Wed/Fri label column; month labels start after it. */
+const WEEKDAY_GUTTER = 30;
 
 interface ContributionHeatmapProps {
   /** Sorted asc by applicationDate */
@@ -30,6 +33,18 @@ function intensity(count: number) {
   return 4;
 }
 
+const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+function dayLabel(cell: HeatmapCell) {
+  const date = cell.date.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+  return `${date}: ${cell.count} application${cell.count === 1 ? "" : "s"}`;
+}
+
 const INTENSITY_CLASSES = [
   "bg-foreground/5",
   "bg-foreground/15",
@@ -40,6 +55,13 @@ const INTENSITY_CLASSES = [
 
 export function ContributionHeatmap({ applications, weeks = 53 }: ContributionHeatmapProps) {
   const [selected, setSelected] = useState<HeatmapCell | null>(null);
+  /**
+   * The one day that takes Tab focus (roving tabindex). The grid is a single
+   * Tab stop, not 371 of them; arrow keys move between days inside it.
+   * Null means "today", resolved below once the grid exists.
+   */
+  const [active, setActive] = useState<{ week: number; day: number } | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
 
   const byDay = useMemo(() => {
     const map = new Map<string, HeatmapApplication[]>();
@@ -95,6 +117,43 @@ export function ContributionHeatmap({ applications, weeks = 53 }: ContributionHe
     return labels;
   }, [cells]);
 
+  // Today is the last real cell in the last week.
+  const todayPos = useMemo(() => {
+    const week = cells.length - 1;
+    const col = cells[week] ?? [];
+    let day = col.length - 1;
+    while (day > 0 && col[day]!.count < 0) day--;
+    return { week, day };
+  }, [cells]);
+  const activePos = active ?? todayPos;
+  const activeCell = cells[activePos.week]?.[activePos.day];
+
+  function focusCell(week: number, day: number) {
+    const cell = cells[week]?.[day];
+    if (!cell || cell.count < 0) return; // edges and future days don't move focus
+    setActive({ week, day });
+    gridRef.current
+      ?.querySelector<HTMLButtonElement>(`[data-week="${week}"][data-day="${day}"]`)
+      ?.focus();
+  }
+
+  /** Arrow keys follow the visual layout: columns are weeks, rows are weekdays. */
+  function handleGridKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const { week, day } = activePos;
+    const moves: Record<string, [number, number]> = {
+      ArrowLeft: [week - 1, day],
+      ArrowRight: [week + 1, day],
+      ArrowUp: [week, day - 1],
+      ArrowDown: [week, day + 1],
+      Home: [0, day],
+      End: [cells[cells.length - 1]?.[day]?.count === -1 ? cells.length - 2 : cells.length - 1, day],
+    };
+    const next = moves[event.key];
+    if (!next) return;
+    event.preventDefault();
+    focusCell(next[0], next[1]);
+  }
+
   const total = applications.length;
   const activeDays = byDay.size;
   const cellSize = 12;
@@ -105,7 +164,7 @@ export function ContributionHeatmap({ applications, weeks = 53 }: ContributionHe
       <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
-            Consistency
+            Past year
           </p>
           <p className="mt-1 text-2xl font-medium tracking-tight">
             {activeDays}{" "}
@@ -133,13 +192,14 @@ export function ContributionHeatmap({ applications, weeks = 53 }: ContributionHe
         <div className="overflow-x-auto pb-2">
           <div className="relative inline-block min-w-full">
             <div
+              aria-hidden
               className="relative h-4"
-              style={{ width: cells.length * (cellSize + cellGap) - cellGap, marginLeft: 24 }}
+              style={{ width: cells.length * (cellSize + cellGap) - cellGap, marginLeft: WEEKDAY_GUTTER }}
             >
               {monthLabels.map((label) => (
                 <span
                   key={label.weekIndex}
-                  className="absolute top-0 text-[10px] uppercase tracking-wider text-muted-foreground"
+                  className="absolute top-0 text-xs leading-4 text-muted-foreground"
                   style={{ left: label.weekIndex * (cellSize + cellGap) }}
                 >
                   {label.label}
@@ -148,36 +208,69 @@ export function ContributionHeatmap({ applications, weeks = 53 }: ContributionHe
             </div>
 
             <div className="flex">
-              <div className="mr-2 flex flex-col gap-[3px] pt-[2px] text-[9px] text-muted-foreground">
-                {["", "Mon", "", "Wed", "", "Fri", ""].map((label, index) => (
+              <div
+                aria-hidden
+                className="flex shrink-0 flex-col gap-[3px] text-xs text-muted-foreground"
+                style={{ width: WEEKDAY_GUTTER }}
+              >
+                {/* Rows start on Monday (see `dayOffset`), so Mon is the first row. */}
+                {["Mon", "", "Wed", "", "Fri", "", ""].map((label, index) => (
                   <span key={index} className="h-[12px] leading-[12px]">
                     {label}
                   </span>
                 ))}
               </div>
-              <div className="flex gap-[3px]">
-                {cells.map((col, weekIndex) => (
-                  <div key={weekIndex} className="flex flex-col gap-[3px]">
-                    {col.map((cell, dayIndex) => {
+              {/*
+                * role="grid" needs rows in DOM order, but the layout is
+                * week-columns. So the DOM is 7 weekday rows (display: contents)
+                * and CSS grid places each cell into its week column.
+                */}
+              <div
+                ref={gridRef}
+                role="grid"
+                aria-label="Applications per day, past year. Use arrow keys to move between days."
+                onKeyDown={handleGridKeyDown}
+                className="grid gap-[3px]"
+                style={{ gridTemplateColumns: `repeat(${cells.length}, ${cellSize}px)` }}
+              >
+                {WEEKDAY_NAMES.map((weekdayName, dayIndex) => (
+                  <div key={weekdayName} role="row" aria-label={weekdayName} className="contents">
+                    {cells.map((col, weekIndex) => {
+                      const cell = col[dayIndex]!;
                       if (cell.count < 0) {
-                        return <span key={dayIndex} className="size-3 rounded-sm bg-transparent" />;
+                        return (
+                          <span
+                            key={weekIndex}
+                            role="gridcell"
+                            aria-hidden
+                            className="size-3 rounded-sm bg-transparent"
+                          />
+                        );
                       }
 
                       const isSelected = selected?.key === cell.key;
+                      const isActive =
+                        activePos.week === weekIndex && activePos.day === dayIndex;
                       const cls = INTENSITY_CLASSES[intensity(cell.count)];
 
                       return (
-                        <button
-                          key={`${cell.key}-${dayIndex}`}
-                          type="button"
-                          aria-label={`${cell.count} application${cell.count === 1 ? "" : "s"} on ${cell.date.toDateString()}`}
-                          className={`size-3 rounded-sm transition-transform hover:scale-125 ${cls} ${
-                            cell.count > 0 ? "cursor-pointer" : "cursor-default"
-                          } ${isSelected ? "ring-1 ring-foreground/40" : ""}`}
-                          onClick={() => {
-                            if (cell.count > 0) setSelected(cell);
-                          }}
-                        />
+                        <span key={weekIndex} role="gridcell" className="flex">
+                          <button
+                            type="button"
+                            data-week={weekIndex}
+                            data-day={dayIndex}
+                            tabIndex={isActive ? 0 : -1}
+                            aria-label={dayLabel(cell)}
+                            className={`size-3 rounded-sm transition-transform hover:scale-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 ${cls} ${
+                              cell.count > 0 ? "cursor-pointer" : "cursor-default"
+                            } ${isSelected ? "ring-1 ring-foreground/40" : ""}`}
+                            onFocus={() => setActive({ week: weekIndex, day: dayIndex })}
+                            onClick={() => {
+                              setActive({ week: weekIndex, day: dayIndex });
+                              if (cell.count > 0) setSelected(cell);
+                            }}
+                          />
+                        </span>
                       );
                     })}
                   </div>
@@ -186,6 +279,15 @@ export function ContributionHeatmap({ applications, weeks = 53 }: ContributionHe
             </div>
           </div>
         </div>
+
+        {/*
+          * Names the focused or tapped day in text. On a phone the 12px cells
+          * are hard to hit, so this confirms which day a tap landed on, and it
+          * gives keyboard users a readout as they arrow across the grid.
+          */}
+        <p aria-live="polite" className="mt-2 min-h-5 text-xs text-muted-foreground">
+          {activeCell && activeCell.count >= 0 ? dayLabel(activeCell) : null}
+        </p>
 
         {selected && selected.count > 0 && (
           <>

@@ -19,7 +19,7 @@ export default async function SignUpPage({
       </div>
 
       {error && (
-        <GlassCard className="border-red-500/20 bg-red-500/5 p-4 text-sm text-red-600 dark:text-red-400">
+        <GlassCard className="border-red-500/20 bg-red-500/5 p-4 text-sm text-danger">
           {error}
         </GlassCard>
       )}

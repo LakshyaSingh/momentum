@@ -422,7 +422,7 @@ export function ApplicationForm({
         <Textarea rows={4} placeholder="What stood out? Who did you meet? Next step?" {...register("notes")} />
       </Field>
 
-      {serverError && <p className="text-sm text-red-500">{serverError}</p>}
+      {serverError && <p className="text-sm text-danger">{serverError}</p>}
 
       <div className="flex items-center justify-end gap-2">
         {onDone && (
@@ -453,7 +453,7 @@ function Field({
     <div className={cn("space-y-1.5", className)}>
       <Label>{label}</Label>
       {children}
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <p className="text-xs text-danger">{error}</p>}
     </div>
   );
 }
