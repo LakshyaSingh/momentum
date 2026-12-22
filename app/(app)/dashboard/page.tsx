@@ -59,16 +59,16 @@ async function DashboardBody({
   // Queued jobs are read outside `getDashboardSnapshot` on purpose. That
   // snapshot is cached against `applicationStatsTag`, so folding the queue into
   // it would force every queue mutation to throw away correct application
-  // metrics. The page is already force-dynamic, so an uncached count is cheap.
-  const [snapshot, queuedCount, oldestQueued] = await Promise.all([
+  // metrics. The page is already force-dynamic, so one uncached query is cheap.
+  const [snapshot, queued] = await Promise.all([
     getDashboardSnapshot(user.id, timeZone),
-    prisma.queuedJob.count({ where: { userId: user.id } }),
-    prisma.queuedJob.findFirst({
+    prisma.queuedJob.aggregate({
       where: { userId: user.id },
-      orderBy: { createdAt: "asc" },
-      select: { createdAt: true },
+      _count: true,
+      _min: { createdAt: true },
     }),
   ]);
+  const oldestQueuedAt = queued._min.createdAt;
   const days = weekSeriesFromDailyCounts(snapshot.streaks.dailyCounts, timeZone, 7);
   const { streaks, totalAll, recentRows, weekTotal } = snapshot;
 
@@ -89,10 +89,8 @@ async function DashboardBody({
         />
       </DeclarativeGlassSceneRegistration>
       <QueueReminder
-        count={queuedCount}
-        oldestDays={
-          oldestQueued ? daysWaiting(oldestQueued.createdAt.toISOString()) : 0
-        }
+        count={queued._count}
+        oldestDays={oldestQueuedAt ? daysWaiting(oldestQueuedAt.toISOString()) : 0}
       />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">

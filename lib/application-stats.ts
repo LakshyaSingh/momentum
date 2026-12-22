@@ -1,3 +1,4 @@
+import type { PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isoDateKeyInTimezone } from "@/lib/utils";
 
@@ -12,19 +13,17 @@ export function safeTimezone(timezone: string | undefined): string {
   }
 }
 
-type DailyCountRow = { day: string; count: number };
+export type DailyCountRow = { day: string; count: number };
 
 /**
  * Aggregate application counts by calendar day in the user's timezone.
- * Returns far less data than loading every application row.
+ * Returns far less data than loading every application row. Unawaited, so it
+ * can also run inside a batched `$transaction`.
  */
-export async function loadDailyCounts(
-  userId: string,
-  timezone: string,
-): Promise<Record<string, number>> {
+export function dailyCountsQuery(userId: string, timezone: string, db: PrismaClient = prisma) {
   const timeZone = safeTimezone(timezone);
 
-  const rows = await prisma.$queryRaw<DailyCountRow[]>`
+  return db.$queryRaw<DailyCountRow[]>`
     SELECT
       to_char(
         ("applicationDate" AT TIME ZONE 'UTC') AT TIME ZONE ${timeZone},
@@ -35,12 +34,21 @@ export async function loadDailyCounts(
     WHERE "userId" = ${userId}
     GROUP BY 1
   `;
+}
 
+export function dailyCountsFromRows(rows: DailyCountRow[]): Record<string, number> {
   const dailyCounts: Record<string, number> = {};
   for (const row of rows) {
     dailyCounts[row.day] = row.count;
   }
   return dailyCounts;
+}
+
+export async function loadDailyCounts(
+  userId: string,
+  timezone: string,
+): Promise<Record<string, number>> {
+  return dailyCountsFromRows(await dailyCountsQuery(userId, timezone));
 }
 
 /** Fallback for environments where raw SQL grouping differs from JS date keys. */

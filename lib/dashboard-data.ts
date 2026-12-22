@@ -1,3 +1,4 @@
+import type { PrismaClient } from "@prisma/client";
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import {
@@ -7,7 +8,8 @@ import {
   weekSeriesFromDailyCounts,
 } from "@/lib/streak";
 import {
-  loadDailyCounts,
+  dailyCountsFromRows,
+  dailyCountsQuery,
   loadDailyCountsFromApplications,
   totalApplicationsFromDailyCounts,
 } from "@/lib/application-stats";
@@ -33,24 +35,40 @@ type DashboardData = {
   recentRows: ApplicationRow[];
 };
 
-async function loadDashboardData(userId: string, timeZone: string): Promise<DashboardData> {
+export async function loadDashboardData(
+  userId: string,
+  timeZone: string,
+  db: PrismaClient = prisma,
+): Promise<DashboardData> {
+  const findRecent = () =>
+    db.application.findMany({
+      where: { userId },
+      orderBy: { applicationDate: "desc" },
+      take: 6,
+    });
+
   // Read daily counts directly rather than through the cached streak helpers:
   // nesting one `unstable_cache` inside another is unsupported in Next.js, and
   // the inner entry would keep its own lifetime, so a tag revalidation could
   // refresh this snapshot while the inner counts stayed stale.
-  const [dailyCounts, recent] = await Promise.all([
-    loadDailyCounts(userId, timeZone).catch((error) => {
-      console.error("loadDailyCounts SQL failed, falling back", error);
-      return loadDailyCountsFromApplications(userId, timeZone);
-    }),
-    prisma.application.findMany({
-      where: { userId },
-      orderBy: { applicationDate: "desc" },
-      take: 6,
-    }),
-  ]);
-
-  return { dailyCounts, recentRows: recent.map(toApplicationRow) };
+  //
+  // Batched so both share one set of transaction round trips. One failure fails
+  // the whole batch, so the fallback re-reads the recent rows as well.
+  try {
+    const [countRows, recent] = await db.$transaction([
+      dailyCountsQuery(userId, timeZone, db),
+      findRecent(),
+    ]);
+    return {
+      dailyCounts: dailyCountsFromRows(countRows),
+      recentRows: recent.map(toApplicationRow),
+    };
+  } catch (error) {
+    console.error("Dashboard batch failed, falling back", error);
+    const dailyCounts = await loadDailyCountsFromApplications(userId, timeZone);
+    const recent = await findRecent();
+    return { dailyCounts, recentRows: recent.map(toApplicationRow) };
+  }
 }
 
 const STATS_CACHE_SECONDS = 300;
