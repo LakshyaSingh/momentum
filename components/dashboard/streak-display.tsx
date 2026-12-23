@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { Flame } from "lucide-react";
 import { AnimatedNumber } from "./animated-number";
 import { GlassCard } from "@/components/glass/glass-card";

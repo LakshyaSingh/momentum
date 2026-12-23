@@ -34,8 +34,3 @@ export type ParseJobFailure = {
 };
 
 export type ParseJobResult = ParseJobSuccess | ParseJobFailure;
-
-export type FieldLayer = {
-  fields: ParsedJobFields;
-  source: ParseJobSource;
-};

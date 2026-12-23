@@ -21,7 +21,6 @@ import { parseSalary } from "@/lib/job-link/salary";
 import {
   isLikelyJobPostingDescription,
   isLikelyLocation,
-  isLikelyMetaLocation,
 } from "@/lib/job-link/field-validators";
 
 /**
@@ -193,14 +192,6 @@ export function validateLocation(value: string | undefined): string | null {
   // Drop strings that read like a job description rather than a place.
   if (isLikelyJobPostingDescription(trimmed)) return null;
   return trimmed;
-}
-
-/**
- * Decide whether a meta-description value should be treated as a location.
- * Wraps the existing `isLikelyMetaLocation` helper for consistency.
- */
-export function isMetaDescriptionLocation(value: string | undefined): boolean {
-  return isLikelyMetaLocation(value);
 }
 
 /**

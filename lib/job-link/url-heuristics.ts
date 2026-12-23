@@ -1,5 +1,5 @@
 import type { ParsedJobFields } from "@/lib/job-link/types";
-import { cleanText, parseTitleTag, slugToLabel } from "@/lib/job-link/text-utils";
+import { cleanText, slugToLabel } from "@/lib/job-link/text-utils";
 
 /**
  * Prototype-less on purpose — same hazard as BRAND_DOMAINS in lib/company-logo.ts.
@@ -118,7 +118,7 @@ function parseAppleJobs(pathname: string): ParsedJobFields {
   return { role: slugToLabel(match[1]) };
 }
 
-function parseLinkedIn(pathname: string, search: string): ParsedJobFields {
+function parseLinkedIn(search: string): ParsedJobFields {
   const params = new URLSearchParams(search);
   const title = params.get("title");
   const company = params.get("company") ?? params.get("companyName");
@@ -180,7 +180,7 @@ export function extractUrlFields(url: string): ParsedJobFields {
     }
 
     if (host.includes("linkedin.com")) {
-      return parseLinkedIn(parsed.pathname, parsed.search);
+      return parseLinkedIn(parsed.search);
     }
 
     if (host.includes("indeed.com")) {
@@ -214,19 +214,4 @@ export function extractUrlFields(url: string): ParsedJobFields {
   }
 
   return {};
-}
-
-export function enrichTitleWithUrl(titleFields: ParsedJobFields, url: string): ParsedJobFields {
-  if (titleFields.company && titleFields.role) return titleFields;
-
-  const urlFields = extractUrlFields(url);
-  return {
-    role: titleFields.role ?? urlFields.role,
-    company: titleFields.company ?? urlFields.company,
-    location: titleFields.location ?? urlFields.location,
-  };
-}
-
-export function parseHeadingText(text: string, url: string): ParsedJobFields {
-  return enrichTitleWithUrl(parseTitleTag(text), url);
 }

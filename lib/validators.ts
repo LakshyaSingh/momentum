@@ -77,7 +77,6 @@ export const ApplicationUpdateSchema = ApplicationSchema.partial().extend({
   id: z.string().min(1),
   status: z.nativeEnum(ApplicationStatus).optional(),
 });
-export type ApplicationUpdate = z.infer<typeof ApplicationUpdateSchema>;
 
 /**
  * A job saved to the queue but not yet applied to.

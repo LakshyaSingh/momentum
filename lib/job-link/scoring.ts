@@ -28,7 +28,6 @@ import {
 } from "@/lib/job-link/internal";
 import {
   companyUrlAgreement,
-  isMetaDescriptionLocation,
   validateCompany,
   validateLocation,
   validateRole,
@@ -259,5 +258,3 @@ export function mergeLayersScored(
 
   return { fields, diagnostics };
 }
-
-export { isMetaDescriptionLocation, BASE_CONFIDENCE };

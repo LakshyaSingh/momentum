@@ -17,7 +17,3 @@ export function ChartTooltip({ label, value }: ChartTooltipProps) {
     </div>
   );
 }
-
-/** Strip default glass tooltip chrome so ChartTooltip provides the readable surface. */
-export const chartTooltipContentClassName =
-  "border-0 bg-transparent p-0 shadow-none before:hidden backdrop-blur-none";

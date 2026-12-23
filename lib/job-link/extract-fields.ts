@@ -149,7 +149,7 @@ function hasAnyField(fields: Partial<ParsedJobFields> | undefined): boolean {
   return Object.values(fields).some((value) => typeof value === "string" && value.trim().length > 0);
 }
 
-function titleFallbackFromHtml(html: string, $: CheerioAPI): Partial<ParsedJobFields> {
+function titleFallbackFromHtml($: CheerioAPI): Partial<ParsedJobFields> {
   const title =
     $('meta[property="og:title"]').attr("content") ?? $("title").first().text();
   if (!title) return {};
@@ -187,7 +187,7 @@ export function extractJobFieldsFromHtml(html: string, url: string): ParseJobRes
   // Title-tag fallback: if we still don't have a location after the merge,
   // try the parsed `<title>` once more.
   if (!fields.location) {
-    const fallback = titleFallbackFromHtml(html, $);
+    const fallback = titleFallbackFromHtml($);
     if (fallback.location) fields.location = fallback.location;
   }
 

@@ -13,11 +13,6 @@ export type ApplicationsSortKey = "applicationDate" | "company" | "role" | "stat
 /** Which list the /applications route is showing. */
 export type ApplicationsTab = "applications" | "queue";
 
-export const APPLICATIONS_TAB_OPTIONS = [
-  { value: "applications", label: "Applied" },
-  { value: "queue", label: "Queue" },
-] as const satisfies readonly { value: ApplicationsTab; label: string }[];
-
 export type ApplicationsQuery = {
   page: number;
   pageSize: number;

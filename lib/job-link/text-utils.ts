@@ -1,10 +1,4 @@
 import type { ParsedJobFields } from "@/lib/job-link/types";
-import {
-  normalizeLocation,
-  normalizeNotes,
-  normalizeRecruiter,
-  normalizeSalary,
-} from "@/lib/job-link/field-validators";
 
 export type JsonObject = Record<string, unknown>;
 
@@ -22,10 +16,6 @@ export function cleanText(value: unknown): string | undefined {
     .trim();
 
   return trimmed.length > 0 ? trimmed : undefined;
-}
-
-export function truncate(value: string, max: number): string {
-  return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
 }
 
 export function slugToLabel(slug: string): string {

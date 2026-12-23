@@ -1,4 +1,4 @@
-import { cleanText, slugToLabel } from "@/lib/job-link/text-utils";
+import { cleanText } from "@/lib/job-link/text-utils";
 import type { AtsAdapter } from "@/lib/job-link/adapters/types";
 
 /**
@@ -29,5 +29,3 @@ export const leverAdapter: AtsAdapter = {
     };
   },
 };
-
-export { slugToLabel };

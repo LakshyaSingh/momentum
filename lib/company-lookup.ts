@@ -1,6 +1,5 @@
 import { unstable_cache } from "next/cache";
 import {
-  domainFromCompanyName,
   domainFromJobLink,
   isAtsVendorDomain,
   isJobBoardOwnDomain,

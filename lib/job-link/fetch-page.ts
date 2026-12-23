@@ -27,7 +27,7 @@ const EXPIRED_MARKERS = [
   "this requisition is closed",
 ];
 
-function statusToError(status: number, url: string): JobParseError {
+function statusToError(status: number): JobParseError {
   if (status === 401 || status === 403) {
     return new JobParseError(
       "blocked",
@@ -100,7 +100,7 @@ export async function fetchJobPageHtml(url: string): Promise<string> {
     }
 
     if (!response.ok) {
-      throw statusToError(response.status, url);
+      throw statusToError(response.status);
     }
 
     const contentType = response.headers.get("content-type") ?? "";

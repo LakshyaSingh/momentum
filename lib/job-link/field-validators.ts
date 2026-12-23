@@ -245,11 +245,6 @@ export function normalizeSalary(value: string | undefined): string | undefined {
   return truncate(normalizeSalaryDisplay(value.trim()), 80);
 }
 
-export function normalizeLocation(value: string | undefined): string | undefined {
-  if (!isLikelyLocation(value)) return undefined;
-  return truncate(value!.trim(), 120);
-}
-
 export function normalizeRecruiter(value: string | undefined): string | undefined {
   if (!isLikelyRecruiterName(value)) return undefined;
   return truncate(value!.trim().replace(/[.,!?]+$/, ""), 120);
