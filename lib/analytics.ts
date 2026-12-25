@@ -1,5 +1,24 @@
-import type { Application, ApplicationStatus, StatusEvent } from "@prisma/client";
-import { isoDateKey } from "@/lib/utils";
+import type { ApplicationStatus } from "@prisma/client";
+import { isoDateKey, isoDateKeyInTimezone } from "@/lib/utils";
+
+/** The only columns analytics reads. Keep in step with `ANALYTICS_SELECT`. */
+export type AnalyticsApplication = {
+  id: string;
+  company: string;
+  applicationDate: Date;
+  status: ApplicationStatus;
+  responseReceived: boolean;
+  events: { status: ApplicationStatus; occurredAt: Date }[];
+};
+
+export const ANALYTICS_SELECT = {
+  id: true,
+  company: true,
+  applicationDate: true,
+  status: true,
+  responseReceived: true,
+  events: { select: { status: true, occurredAt: true } },
+} as const;
 
 export type TimeRange = "7d" | "30d" | "6mo" | "1yr" | "all";
 
@@ -197,7 +216,7 @@ export interface FunnelStage {
 }
 
 export function buildFunnel(
-  applications: (Application & { events: StatusEvent[] })[],
+  applications: AnalyticsApplication[],
 ): FunnelStage[] {
   let applied = 0;
   let response = 0;
@@ -234,7 +253,8 @@ export function buildFunnel(
 
 export interface ProductivityStats {
   total: number;
-  bestDay: { date: Date; count: number } | null;
+  /** A calendar day in the user's timezone (YYYY-MM-DD), not an instant. */
+  bestDay: { date: string; count: number } | null;
   avgPerWeek: number;
   longestStreak: number;
   mostActiveMonth: { key: string; label: string; count: number } | null;
@@ -243,8 +263,9 @@ export interface ProductivityStats {
 }
 
 export function buildProductivity(
-  applications: (Application & { events: StatusEvent[] })[],
+  applications: AnalyticsApplication[],
   longestStreak: number,
+  timeZone: string,
 ): ProductivityStats {
   if (applications.length === 0) {
     return {
@@ -261,14 +282,16 @@ export function buildProductivity(
   const byDay = new Map<string, number>();
   const byMonth = new Map<string, number>();
   for (const a of applications) {
-    const dk = isoDateKey(a.applicationDate);
+    // The user's days, not the server's: on Vercel "local" time is UTC, which
+    // counted an evening in the Americas as the next day.
+    const dk = isoDateKeyInTimezone(a.applicationDate, timeZone);
     byDay.set(dk, (byDay.get(dk) ?? 0) + 1);
-    const mk = `${a.applicationDate.getFullYear()}-${String(a.applicationDate.getMonth() + 1).padStart(2, "0")}`;
+    const mk = dk.slice(0, 7);
     byMonth.set(mk, (byMonth.get(mk) ?? 0) + 1);
   }
 
-  const bestDay = Array.from(byDay.entries()).reduce<{ date: Date; count: number } | null>(
-    (m, [k, c]) => (m && m.count >= c ? m : { date: new Date(k + "T00:00:00"), count: c }),
+  const bestDay = Array.from(byDay.entries()).reduce<{ date: string; count: number } | null>(
+    (m, [k, c]) => (m && m.count >= c ? m : { date: k, count: c }),
     null,
   );
   const mostActiveMonth = Array.from(byMonth.entries()).reduce<
@@ -308,4 +331,65 @@ export function buildProductivity(
     responseRate: responses / applications.length,
     interviewRate: interviews / applications.length,
   };
+}
+
+export interface StageTime {
+  status: ApplicationStatus;
+  /** Half of the applications left this stage within this many days. */
+  medianDays: number;
+  /** How many applications that is based on. */
+  count: number;
+}
+
+const TIMED_STAGES: ApplicationStatus[] = [
+  "APPLIED",
+  "OA",
+  "RECRUITER_SCREEN",
+  "INTERVIEW",
+  "FINAL_ROUND",
+];
+
+/** Shorter than this is a mis-click being corrected, not a stage. */
+const MIN_STAY_MS = 5 * 60_000;
+
+/**
+ * How long applications typically stay in a stage before the company moves
+ * them. Only finished stays count: an application still waiting has not shown
+ * how long it takes. Marking one Ghosted is the user giving up, not the company
+ * answering, so those are left out too.
+ *
+ * Median rather than average, because one reply after five months would
+ * otherwise drown out the rest.
+ */
+export function buildStageTimes(applications: Pick<AnalyticsApplication, "events">[]): StageTime[] {
+  const stays = new Map<ApplicationStatus, number[]>();
+
+  for (const { events } of applications) {
+    const ordered = [...events].sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime());
+    let entered = ordered[0];
+    for (const event of ordered.slice(1)) {
+      if (!entered || event.status === entered.status) continue;
+      const stay = event.occurredAt.getTime() - entered.occurredAt.getTime();
+      if (stay >= MIN_STAY_MS && event.status !== "GHOSTED") {
+        const list = stays.get(entered.status);
+        if (list) list.push(stay);
+        else stays.set(entered.status, [stay]);
+      }
+      entered = event;
+    }
+  }
+
+  return TIMED_STAGES.flatMap((status) => {
+    const list = stays.get(status)?.sort((a, b) => a - b);
+    if (!list?.length) return [];
+    const middle = list.length >> 1;
+    const median = list.length % 2 ? list[middle]! : (list[middle - 1]! + list[middle]!) / 2;
+    return [{ status, medianDays: median / 86_400_000, count: list.length }];
+  });
+}
+
+export function stageTimeLabel(days: number): string {
+  if (days < 1) return "Under a day";
+  const whole = Math.round(days);
+  return `${whole} day${whole === 1 ? "" : "s"}`;
 }

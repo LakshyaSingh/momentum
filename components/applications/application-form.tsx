@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useRef, useState } from "react";
+import { startTransition, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, Controller, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,7 +18,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ApplicationSchema, type ApplicationInput } from "@/lib/validators";
+import {
+  ApplicationEditSchema,
+  ApplicationSchema,
+  type ApplicationInput,
+  type ApplicationPatch,
+} from "@/lib/validators";
 import { STATUS_LABELS, STATUS_ORDER } from "@/components/applications/status-pill";
 import { createApplication, updateApplication } from "@/app/actions/applications";
 import { useMotivationStore, whenMotivationDismissed } from "@/stores/motivation-store";
@@ -26,7 +31,9 @@ import { pickMotivationSeed } from "@/lib/motivation-seed";
 import { useApplicationFieldSuggestions } from "@/lib/hooks/use-application-field-suggestions";
 import { JobLinkField } from "@/components/applications/job-link-field";
 import type { ParsedJobFields } from "@/lib/job-link/types";
-import { cn, isoDateKey } from "@/lib/utils";
+import { MatchNotice } from "@/components/applications/match-note";
+import { useApplicationMatches } from "@/lib/hooks/use-application-matches";
+import { cn, dateFromInputValue, isoDateKey } from "@/lib/utils";
 import { normalizeCompanyDomain, resolveCompanyDomainCandidates } from "@/lib/company-logo";
 import {
   clearApplicationsIndexWarmCache,
@@ -57,7 +64,7 @@ export function ApplicationForm({
   autoFocusJobLink?: boolean;
   onDone?: () => void;
   /** Edit only — receives the validated values after a successful update. */
-  onSaved?: (patch: Partial<ApplicationInput>) => void;
+  onSaved?: (patch: ApplicationPatch) => void;
   /**
    * Create only — receives the new application id after a successful create.
    * Used by the queue to drop its row once the job has actually been applied to.
@@ -99,12 +106,17 @@ export function ApplicationForm({
     control,
     setValue,
     getValues,
+    watch,
     formState: { errors },
   } = useForm<ApplicationInput>({
     // zod 4 types a coerced date's input as `unknown`, so the resolver's input
     // type no longer matches the parsed shape the form works in. The fields
     // always hold parsed values here, so type the resolver by its output.
-    resolver: zodResolver(ApplicationSchema) as Resolver<ApplicationInput>,
+    // An edit parses with the update schema, where an emptied field means
+    // "clear this" rather than "nothing entered".
+    resolver: zodResolver(
+      mode.kind === "edit" ? ApplicationEditSchema : ApplicationSchema,
+    ) as Resolver<ApplicationInput>,
     defaultValues: {
       ...defaultValues,
       // RHF needs a string for date inputs
@@ -112,13 +124,42 @@ export function ApplicationForm({
     },
   });
 
+  const isCreate = mode.kind === "create";
+  const jobDescriptionId = useId();
+
+  // Changing the status asks when it happened: news is often logged late.
+  const today = isoDateKey(new Date());
+  const [statusDate, setStatusDate] = useState(today);
+  const statusMoved = !isCreate && watch("status") !== defaultValues.status;
+
+  const appliedOn = watch("applicationDate");
+  const [match] = useApplicationMatches(
+    [
+      {
+        company: watch("company"),
+        role: watch("role"),
+        jobLink: watch("jobLink"),
+        applicationDate:
+          appliedOn && !Number.isNaN(new Date(appliedOn).getTime())
+            ? isoDateKey(new Date(appliedOn))
+            : undefined,
+      },
+    ],
+    isCreate,
+  );
+
   function onSubmit(values: ApplicationInput) {
     if (submitted.current) return;
     submitted.current = true;
     setServerError(null);
 
     if (mode.kind === "edit") {
-      saveEdit(values, mode.id);
+      // The edit schema produced these, so emptied fields are null here.
+      const patch = values as ApplicationPatch;
+      saveEdit(
+        statusMoved && statusDate && statusDate !== today ? { ...patch, statusDate } : patch,
+        mode.id,
+      );
       submitted.current = false;
       return;
     }
@@ -220,7 +261,7 @@ export function ApplicationForm({
    * screen immediately and no success toast is needed. On failure we say so and
    * refresh, which puts the server's truth back into the row.
    */
-  function saveEdit(values: ApplicationInput, id: string) {
+  function saveEdit(values: ApplicationPatch, id: string) {
     onSaved?.(values);
     onDone?.();
     clearApplicationsIndexWarmCache();
@@ -254,10 +295,20 @@ export function ApplicationForm({
 
     for (const key of parsedFieldKeys) {
       const value = fields[key];
+      if (!isCreate) {
+        // An existing application keeps what the posting does not mention, and
+        // keeps the user's own notes, recruiter and salary whatever it says.
+        const personal = key === "salary" || key === "recruiter" || key === "notes";
+        if (!value || (personal && getValues(key))) continue;
+      }
       setValue(key, value ?? "", {
         shouldDirty: true,
         shouldValidate: key === "role" || key === "company",
       });
+    }
+
+    if (fields.description || isCreate) {
+      setValue("jobDescription", fields.description ?? "", { shouldDirty: true });
     }
 
     const companyDomain = resolveCompanyDomainCandidates({
@@ -265,6 +316,7 @@ export function ApplicationForm({
       jobLink: getValues("jobLink"),
       hiringOrgUrl: fields.hiringOrgUrl,
     })[0];
+    if (!isCreate && !companyDomain) return;
     setValue("companyDomain", companyDomain ?? "", {
       shouldDirty: true,
       shouldValidate: true,
@@ -360,7 +412,7 @@ export function ApplicationForm({
               <Input
                 type="date"
                 value={field.value ? isoDateKey(new Date(field.value)) : ""}
-                onChange={(e) => field.onChange(new Date(e.target.value))}
+                onChange={(e) => field.onChange(dateFromInputValue(e.target.value))}
               />
             )}
           />
@@ -386,6 +438,17 @@ export function ApplicationForm({
             )}
           />
         </Field>
+        {statusMoved && (
+          <Field label="When did that happen?">
+            <Input
+              type="date"
+              aria-label="Date of the status change"
+              max={today}
+              value={statusDate}
+              onChange={(e) => setStatusDate(e.target.value)}
+            />
+          </Field>
+        )}
         <Field label="Salary range">
           <Input placeholder="$160k–$200k" {...register("salary")} />
         </Field>
@@ -404,7 +467,7 @@ export function ApplicationForm({
               <Input
                 type="date"
                 value={field.value ? isoDateKey(new Date(field.value)) : ""}
-                onChange={(e) => field.onChange(e.target.value ? new Date(e.target.value) : null)}
+                onChange={(e) => field.onChange(e.target.value ? dateFromInputValue(e.target.value) : null)}
               />
             )}
           />
@@ -421,6 +484,23 @@ export function ApplicationForm({
       <Field label="Notes" error={errors.notes?.message}>
         <Textarea rows={4} placeholder="What stood out? Who did you meet? Next step?" {...register("notes")} />
       </Field>
+
+      {isCreate && (
+        <div className="space-y-1.5">
+          <Label htmlFor={jobDescriptionId}>Job description</Label>
+          <Textarea
+            id={jobDescriptionId}
+            rows={4}
+            placeholder="Filled from the link when the site shares it, or paste it here."
+            {...register("jobDescription")}
+          />
+          {errors.jobDescription?.message && (
+            <p className="text-xs text-danger">{errors.jobDescription.message}</p>
+          )}
+        </div>
+      )}
+
+      {match && <MatchNotice match={match} />}
 
       {serverError && <p className="text-sm text-danger">{serverError}</p>}
 

@@ -10,7 +10,9 @@ import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/glass/glass-card";
 import { UploadDropzone } from "./upload-dropzone";
 import { ColumnMapper } from "./column-mapper";
-import { ImportPreview } from "./import-preview";
+import { ImportPreview, rowLabel } from "./import-preview";
+import { Checkbox } from "@/components/ui/checkbox";
+import { clearApplicationsIndexWarmCache } from "@/lib/applications-index-client";
 import {
   EXCEL_ROW_KEY,
   LINK_PREFIX,
@@ -22,9 +24,38 @@ import {
   type NormalizedRow,
   type SchemaField,
 } from "@/lib/excel";
-import { importApplications, type ImportRowInput } from "@/app/actions/import";
+import { findRowsAlreadyLogged, importApplications, type ImportRowInput } from "@/app/actions/import";
 
-type Stage = "idle" | "preview";
+type Stage = "idle" | "preview" | "done";
+
+type ImportSummary = {
+  inserted: number;
+  logged: number;
+  problems: { row: NormalizedRow; reason: string }[];
+};
+
+function toImportInput(r: NormalizedRow): ImportRowInput {
+  return {
+    company: r.company,
+    role: r.role,
+    location: r.location,
+    jobLink: r.jobLink,
+    applicationDate: (r.applicationDate ?? new Date()).toISOString(),
+    status: r.status,
+    salary: r.salary,
+    recruiter: r.recruiter,
+    referral: r.referral,
+    notes: r.notes,
+    followUpDate: r.followUpDate ? r.followUpDate.toISOString() : undefined,
+    interviewStage: r.interviewStage,
+    offerStatus: r.offerStatus,
+  };
+}
+
+function importedMessage(inserted: number, logged: number) {
+  const imported = `Imported ${inserted} application${inserted === 1 ? "" : "s"}`;
+  return logged > 0 ? `${imported}, skipped ${logged} already logged` : imported;
+}
 
 export function ImportClient() {
   const [stage, setStage] = useState<Stage>("idle");
@@ -35,6 +66,9 @@ export function ImportClient() {
   const [enabledSheets, setEnabledSheets] = useState<Record<string, boolean>>({});
   const [dateFormat, setDateFormat] = useState<DateFormat>("DDMM");
   const [manualFixes, setManualFixes] = useState<Record<number, Partial<NormalizedRow>>>({});
+  const [logged, setLogged] = useState<Set<number>>(() => new Set());
+  const [includeLogged, setIncludeLogged] = useState(false);
+  const [result, setResult] = useState<ImportSummary | null>(null);
   const [pending, start] = useTransition();
   const router = useRouter();
 
@@ -115,7 +149,7 @@ export function ImportClient() {
     });
   }, [normalized, manualFixes]);
 
-  const validRows = displayRows.filter((r) => r._errors.length === 0);
+  const validRows = useMemo(() => displayRows.filter((r) => r._errors.length === 0), [displayRows]);
   const issueRows = displayRows.filter((r) => r._errors.length > 0);
 
   const updateRow = useCallback((sourceIndex: number, patch: Partial<NormalizedRow>) => {
@@ -141,39 +175,83 @@ export function ImportClient() {
     setMapping({});
     setEnabledSheets({});
     setManualFixes({});
+    setIncludeLogged(false);
+    setResult(null);
     setFileName(null);
   }
 
-  function commit() {
-    const payload: ImportRowInput[] = validRows.map((r) => ({
-      company: r.company,
-      role: r.role,
-      location: r.location,
-      jobLink: r.jobLink,
-      applicationDate: (r.applicationDate ?? new Date()).toISOString(),
-      status: r.status,
-      salary: r.salary,
-      recruiter: r.recruiter,
-      referral: r.referral,
-      notes: r.notes,
-      followUpDate: r.followUpDate ? r.followUpDate.toISOString() : undefined,
-      interviewStage: r.interviewStage,
-      offerStatus: r.offerStatus,
-    }));
+  const payload = useMemo(() => validRows.map(toImportInput), [validRows]);
 
+  // Which of the ready rows are already in the tracker. The server decides
+  // again at import time; this is so the user sees it before pressing the button.
+  useEffect(() => {
+    setLogged(new Set());
+    if (payload.length === 0) return;
+    let stale = false;
+    const timer = window.setTimeout(async () => {
+      const found = await findRowsAlreadyLogged(payload).catch(() => []);
+      if (!stale) setLogged(new Set(found.map((index) => validRows[index]!._sourceIndex)));
+    }, 400);
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+    };
+  }, [payload, validRows]);
+
+  const importCount = includeLogged ? validRows.length : validRows.length - logged.size;
+
+  function commit() {
     start(async () => {
-      const res = await importApplications(payload);
+      const res = await importApplications(payload, { includeDuplicates: includeLogged }).catch(
+        () => ({ ok: false as const, error: "Could not reach the server." }),
+      );
       if (!res.ok) {
         toast.error(res.error);
         return;
       }
-      toast.success(
-        res.skipped > 0
-          ? `Imported ${res.inserted} · skipped ${res.skipped}`
-          : `Imported ${res.inserted} application${res.inserted === 1 ? "" : "s"}`,
-      );
+      clearApplicationsIndexWarmCache();
+      const problems = [
+        ...issueRows.map((row) => ({ row, reason: row._errors.join(", ") })),
+        ...res.failed.map(({ index, reason }) => ({ row: validRows[index]!, reason })),
+      ];
+      if (problems.length > 0) {
+        setResult({ inserted: res.inserted, logged: res.duplicates.length, problems });
+        setStage("done");
+        return;
+      }
+      toast.success(importedMessage(res.inserted, res.duplicates.length));
       router.push("/applications");
     });
+  }
+
+  if (stage === "done" && result) {
+    return (
+      <GlassCard className="p-6">
+        <h2 className="text-base font-semibold tracking-tight">
+          {importedMessage(result.inserted, result.logged)}
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {result.problems.length === 1 ? "This row wasn’t" : `These ${result.problems.length} rows weren’t`}{" "}
+          imported. Fix {result.problems.length === 1 ? "it" : "them"} in your file and import it
+          again: rows already in your tracker are skipped.
+        </p>
+        <ul className="mt-5 max-h-96 divide-y divide-border/60 overflow-y-auto border-y border-border/60 text-sm">
+          {result.problems.map(({ row, reason }) => (
+            <li key={row._sourceIndex} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2.5">
+              <span className="font-mono text-xs text-muted-foreground">{rowLabel(row)}</span>
+              <span className="min-w-0 break-words">
+                {[row.company, row.role].filter(Boolean).join(" · ") || "Empty row"}
+              </span>
+              <span className="text-xs text-amber-700 dark:text-amber-300">{reason}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-5 flex flex-wrap justify-end gap-3">
+          <Button variant="ghost" onClick={reset}>Import another file</Button>
+          <Button onClick={() => router.push("/applications")}>Go to Applications</Button>
+        </div>
+      </GlassCard>
+    );
   }
 
   if (stage === "idle") {
@@ -302,18 +380,36 @@ export function ImportClient() {
         sampleByHeader={sampleByHeader}
       />
 
-      <ImportPreview rows={displayRows} onUpdateRow={updateRow} />
+      <ImportPreview rows={displayRows} logged={logged} onUpdateRow={updateRow} />
+
+      {logged.size > 0 && (
+        <label className="flex cursor-pointer items-start gap-3 text-sm">
+          <Checkbox
+            className="mt-0.5"
+            checked={includeLogged}
+            onCheckedChange={(checked) => setIncludeLogged(checked === true)}
+          />
+          <span>
+            Import the {logged.size} row{logged.size === 1 ? "" : "s"} already in your tracker too
+            <span className="block text-xs text-muted-foreground">
+              They match an application by company, role and date, or repeat another row in this
+              file.
+            </span>
+          </span>
+        </label>
+      )}
 
       <div className="flex flex-wrap items-center justify-end gap-3">
         <p className="mr-auto text-xs text-muted-foreground">
-          {validRows.length} of {displayRows.length} row{displayRows.length === 1 ? "" : "s"} ready
+          {importCount} of {displayRows.length} row{displayRows.length === 1 ? "" : "s"} ready
           to import.
+          {logged.size > 0 && !includeLogged && ` ${logged.size} already logged.`}
           {issueRows.length > 0 &&
             ` ${issueRows.length} still need${issueRows.length === 1 ? "s" : ""} attention.`}
         </p>
         <Button variant="ghost" onClick={reset} disabled={pending}>Cancel</Button>
-        <Button onClick={commit} disabled={pending || validRows.length === 0}>
-          {pending ? "Importing…" : `Import ${validRows.length} application${validRows.length === 1 ? "" : "s"}`}
+        <Button onClick={commit} disabled={pending || importCount === 0}>
+          {pending ? "Importing…" : `Import ${importCount} application${importCount === 1 ? "" : "s"}`}
         </Button>
       </div>
     </div>

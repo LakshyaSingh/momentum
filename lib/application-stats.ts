@@ -1,5 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { prisma, type Db } from "@/lib/prisma";
 import { isoDateKeyInTimezone } from "@/lib/utils";
 
 /** Validate IANA timezone strings before using them in SQL. */
@@ -20,7 +19,7 @@ export type DailyCountRow = { day: string; count: number };
  * Returns far less data than loading every application row. Unawaited, so it
  * can also run inside a batched `$transaction`.
  */
-export function dailyCountsQuery(userId: string, timezone: string, db: PrismaClient = prisma) {
+export function dailyCountsQuery(userId: string, timezone: string, db: Db = prisma) {
   const timeZone = safeTimezone(timezone);
 
   return db.$queryRaw<DailyCountRow[]>`
@@ -42,13 +41,6 @@ export function dailyCountsFromRows(rows: DailyCountRow[]): Record<string, numbe
     dailyCounts[row.day] = row.count;
   }
   return dailyCounts;
-}
-
-export async function loadDailyCounts(
-  userId: string,
-  timezone: string,
-): Promise<Record<string, number>> {
-  return dailyCountsFromRows(await dailyCountsQuery(userId, timezone));
 }
 
 /** Fallback for environments where raw SQL grouping differs from JS date keys. */

@@ -41,6 +41,7 @@ async function CalendarBody() {
       <DeclarativeGlassSceneRegistration id="calendar">
         <CalendarGlassScene
           heatmap={heatmap}
+          daysOff={streaks.daysOff}
           current={streaks.current}
           longest={streaks.longest}
           today={streaks.appliedToday}
@@ -76,7 +77,7 @@ async function CalendarBody() {
       </div>
 
       <ScrollReveal>
-        <ContributionHeatmap applications={heatmap} />
+        <ContributionHeatmap applications={heatmap} daysOff={streaks.daysOff} />
       </ScrollReveal>
     </>
   );

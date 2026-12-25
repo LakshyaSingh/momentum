@@ -1,5 +1,6 @@
 "use server";
 
+import { after as afterResponse } from "next/server";
 import { ApplicationStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
@@ -12,6 +13,7 @@ import {
   type QueuedJobUpdate,
 } from "@/lib/validators";
 import { toQueuedJobRow, type QueuedJobRow } from "@/lib/queued-jobs";
+import { listingUpdate } from "@/lib/queue-links";
 import { extractJobFieldsFromUrl } from "@/lib/job-link/extract-fields";
 import type { ParsedJobFields } from "@/lib/job-link/types";
 import { resolveCompanyDomainCandidates } from "@/lib/company-logo";
@@ -23,7 +25,10 @@ import {
   revalidateAllApplicationSurfaces,
   revalidateQueueSurfaces,
 } from "@/lib/revalidate-applications";
-import type { CreateApplicationResult } from "@/lib/applications/service";
+import {
+  saveMissingDescription,
+  type CreateApplicationResult,
+} from "@/lib/applications/service";
 
 export type QueuedJobResult =
   | { ok: true; job: QueuedJobRow }
@@ -94,6 +99,7 @@ export async function createQueuedJob(input: QueuedJobInput): Promise<QueuedJobR
         location: location ?? null,
         salary: data.salary ?? null,
         notes: data.notes ?? null,
+        jobDescription: data.jobDescription ?? null,
       },
     });
 
@@ -128,13 +134,19 @@ export async function updateQueuedJob(input: QueuedJobUpdate): Promise<QueuedJob
       data: {
         jobLink: data.jobLink,
         company: data.company,
+        // Worked out again only when what it depends on changed, so saving a
+        // note does not undo a domain the user had cleared.
         companyDomain:
           data.companyDomain ??
-          queuedCompanyDomain({ company: nextCompany, jobLink: nextJobLink }),
+          (data.company !== undefined || data.jobLink !== undefined
+            ? queuedCompanyDomain({ company: nextCompany, jobLink: nextJobLink })
+            : undefined),
         role: data.role,
         location: data.location,
         salary: data.salary,
         notes: data.notes,
+        jobDescription: data.jobDescription,
+        ...(data.listing && listingUpdate(data.listing, existing.closedAt)),
       },
     });
 
@@ -209,6 +221,7 @@ export async function applyQueuedJob(input: {
 
     const queued = await prisma.queuedJob.findFirst({
       where: { id: input.id, userId: user.id },
+      omit: { jobDescription: false },
     });
     if (!queued) return { ok: false, error: "Not found" };
 
@@ -225,6 +238,7 @@ export async function applyQueuedJob(input: {
       status: ApplicationStatus.APPLIED,
       salary: queued.salary ?? undefined,
       notes: queued.notes ?? undefined,
+      jobDescription: queued.jobDescription ?? undefined,
     });
     if (!parsed.success) {
       return { ok: false, error: "Add a company and role before applying." };
@@ -249,6 +263,7 @@ export async function applyQueuedJob(input: {
           status: data.status,
           salary: data.salary,
           notes: data.notes,
+          jobDescription: data.jobDescription,
           responseReceived: responseReceivedForStatus(data.status),
           events: {
             create: { status: data.status, occurredAt: data.applicationDate },
@@ -262,6 +277,9 @@ export async function applyQueuedJob(input: {
 
     const after = await computeStreaksUncached(user.id, user.timezone);
     revalidateAllApplicationSurfaces(user.id);
+    if (!data.jobDescription && !queued.closedAt) {
+      afterResponse(() => saveMissingDescription(created.id, queued.jobLink));
+    }
 
     const reachedMilestone =
       after.current > before.current ? milestoneFor(after.current) : null;

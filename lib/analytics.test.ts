@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import type { Application, StatusEvent } from "@prisma/client";
+import type { ApplicationStatus } from "@prisma/client";
 import {
   buildFunnel,
   buildProductivity,
+  buildStageTimes,
   statusBreakdown,
   topCompanies,
+  type AnalyticsApplication,
 } from "@/lib/analytics";
 
 /**
@@ -13,47 +15,28 @@ import {
  * service functions are exercised end-to-end with the MCP Inspector instead.
  */
 
-type AppWithEvents = Application & { events: StatusEvent[] };
-
 let idCounter = 0;
 function app(
-  status: Application["status"],
+  status: ApplicationStatus,
   opts: {
     company?: string;
     date?: string;
     responseReceived?: boolean;
-    events?: Application["status"][];
+    events?: ApplicationStatus[];
   } = {},
-): AppWithEvents {
+): AnalyticsApplication {
   const id = `app-${idCounter++}`;
   const applicationDate = new Date(opts.date ?? "2026-07-01");
   const eventStatuses = opts.events ?? [status];
   return {
     id,
-    userId: "u1",
     company: opts.company ?? "Acme",
-    companyDomain: null,
-    role: "Engineer",
-    location: null,
-    jobLink: null,
     applicationDate,
     status,
-    salary: null,
-    recruiter: null,
-    referral: null,
-    notes: null,
-    followUpDate: null,
     responseReceived: opts.responseReceived ?? false,
-    interviewStage: null,
-    offerStatus: null,
-    createdAt: applicationDate,
-    updatedAt: applicationDate,
-    events: eventStatuses.map((s, i) => ({
-      id: `${id}-e${i}`,
-      applicationId: id,
+    events: eventStatuses.map((s) => ({
       status: s,
       occurredAt: applicationDate,
-      note: null,
     })),
   };
 }
@@ -98,6 +81,7 @@ const productivity = buildProductivity(
     app("INTERVIEW", { date: "2026-07-03", events: ["APPLIED", "INTERVIEW"] }),
   ],
   5,
+  "UTC",
 );
 assert.equal(productivity.total, 4);
 assert.equal(productivity.longestStreak, 5, "longest streak is passed through");
@@ -105,8 +89,40 @@ assert.equal(productivity.bestDay?.count, 2, "best day has two applications");
 assert.equal(productivity.responseRate, 0.5, "2 of 4 got a response");
 assert.equal(productivity.interviewRate, 0.25, "1 of 4 reached interview");
 
+// Days are the user's: 6pm on Dec 31 in Los Angeles is already January in UTC.
+const evening = buildProductivity(
+  [app("APPLIED", { date: "2027-01-01T02:00:00Z" })],
+  1,
+  "America/Los_Angeles",
+);
+assert.equal(evening.bestDay?.date, "2026-12-31");
+assert.equal(evening.mostActiveMonth?.key, "2026-12");
+
+// --- buildStageTimes -------------------------------------------------------
+const history = (...steps: [ApplicationStatus, number][]) => ({
+  events: steps.map(([status, day]) => ({
+    status,
+    occurredAt: new Date(Date.parse("2026-07-01T12:00:00Z") + day * 86_400_000),
+  })),
+});
+assert.deepEqual(
+  buildStageTimes([
+    history(["APPLIED", 0], ["INTERVIEW", 4], ["REJECTED", 10]),
+    history(["APPLIED", 0], ["REJECTED", 150]),
+    history(["REJECTED", 8], ["APPLIED", 0]), // order in the array does not matter
+    history(["APPLIED", 0]), // still waiting
+    history(["APPLIED", 0], ["GHOSTED", 90]), // gave up, not answered
+    history(["INTERVIEW", 0], ["OFFER", 0.001], ["REJECTED", 3]), // mis-click
+  ]),
+  [
+    { status: "APPLIED", medianDays: 8, count: 3 },
+    { status: "INTERVIEW", medianDays: 6, count: 1 },
+  ],
+);
+assert.deepEqual(buildStageTimes([]), []);
+
 // empty input must not throw
-const empty = buildProductivity([], 0);
+const empty = buildProductivity([], 0, "UTC");
 assert.equal(empty.total, 0);
 assert.equal(empty.responseRate, 0);
 assert.equal(empty.bestDay, null);

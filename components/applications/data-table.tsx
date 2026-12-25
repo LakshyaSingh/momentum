@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   ArrowUpDown,
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  History,
   MoreHorizontal,
   Pencil,
   Trash2,
@@ -398,6 +400,11 @@ function RowActions({
       <DropdownMenuContent align="end" className="min-w-[12rem]" liquidGlass>
         <DropdownMenuItem onSelect={onEdit}>
           <Pencil className="mr-2 size-4" /> Edit
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href={`/applications/${row.id}`}>
+            <History className="mr-2 size-4" /> Timeline & description
+          </Link>
         </DropdownMenuItem>
         {row.jobLink && (
           <DropdownMenuItem asChild>

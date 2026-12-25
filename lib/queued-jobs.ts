@@ -10,10 +10,12 @@ export type QueuedJobRow = {
   jobLink: string;
   salary: string | null;
   notes: string | null;
+  /** The posting was closed when we last looked. */
+  closed: boolean;
   createdAt: string;
 };
 
-export function toQueuedJobRow(job: QueuedJob): QueuedJobRow {
+export function toQueuedJobRow(job: Omit<QueuedJob, "jobDescription">): QueuedJobRow {
   return {
     id: job.id,
     company: job.company,
@@ -23,6 +25,7 @@ export function toQueuedJobRow(job: QueuedJob): QueuedJobRow {
     jobLink: job.jobLink,
     salary: job.salary,
     notes: job.notes,
+    closed: job.closedAt !== null,
     createdAt: job.createdAt.toISOString(),
   };
 }

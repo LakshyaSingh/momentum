@@ -34,27 +34,69 @@ export function isoDateKey(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-/** Calendar date (YYYY-MM-DD) for an instant in a specific IANA timezone. */
-export function isoDateKeyInTimezone(date: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
+/**
+ * The value of an `<input type="date">` as a Date, at noon in the browser's
+ * timezone. `new Date("2026-12-20")` is midnight UTC, which is still the 19th
+ * everywhere in the Americas, so the day the user picked was not the day saved.
+ */
+export function dateFromInputValue(value: string): Date {
+  return new Date(`${value}T12:00:00`);
 }
 
-/** Step a YYYY-MM-DD key forward/back by whole calendar days in a timezone. */
-export function addCalendarDaysToKey(key: string, delta: number, timeZone: string): string {
+// Building a formatter is far slower than using one, and analytics needs a key
+// for every application.
+const dateKeyFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** Calendar date (YYYY-MM-DD) for an instant in a specific IANA timezone. */
+export function isoDateKeyInTimezone(date: Date, timeZone: string): string {
+  let formatter = dateKeyFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    dateKeyFormatters.set(timeZone, formatter);
+  }
+  return formatter.format(date);
+}
+
+/** Noon on a calendar day (YYYY-MM-DD) in a specific IANA timezone. */
+export function noonInTimezone(key: string, timeZone: string): Date {
+  const guess = new Date(`${key}T12:00:00.000Z`);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+  }).formatToParts(guess);
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  const local = Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"));
+  return new Date(guess.getTime() - (local - guess.getTime()));
+}
+
+export const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A date typed by a person or an agent: a bare day means that day in `timeZone`. */
+export function parseDateInTimezone(value: string, timeZone: string): Date {
+  const trimmed = value.trim();
+  return DATE_KEY.test(trimmed) ? noonInTimezone(trimmed, timeZone) : new Date(trimmed);
+}
+
+/** Step a YYYY-MM-DD key forward/back by whole calendar days. */
+export function addCalendarDaysToKey(key: string, delta: number): string {
   const [y, m, d] = key.split("-").map(Number) as [number, number, number];
-  const utc = new Date(Date.UTC(y, m - 1, d + delta, 12, 0, 0));
-  return isoDateKeyInTimezone(utc, timeZone);
+  return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10);
 }
 
 /** Last N calendar days ending today, oldest first, in the given timezone. */
 export function lastNDaysInTimezone(n: number, timeZone: string): string[] {
   const today = isoDateKeyInTimezone(new Date(), timeZone);
-  return Array.from({ length: n }, (_, i) => addCalendarDaysToKey(today, i - (n - 1), timeZone));
+  return Array.from({ length: n }, (_, i) => addCalendarDaysToKey(today, i - (n - 1)));
 }
 
 export function clamp(n: number, min: number, max: number) {

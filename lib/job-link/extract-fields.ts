@@ -2,6 +2,8 @@ import * as cheerio from "cheerio";
 import type { CheerioAPI } from "cheerio";
 import { findAdapter, platformLabel } from "@/lib/job-link/adapters";
 import { canonicalizeJobUrl } from "@/lib/job-link/canonicalize";
+import { descriptionFromPage } from "@/lib/job-link/description";
+import { pageSaysClosed } from "@/lib/job-link/listing";
 import { extractDomFields, extractMetaFields, extractMicrodataFields } from "@/lib/job-link/dom-meta";
 import {
   isLikelyJobPostingDescription,
@@ -22,6 +24,7 @@ import {
   extractSalaryFromText,
 } from "@/lib/job-link/text-patterns";
 import { parseTitleTag } from "@/lib/job-link/text-utils";
+import type { Listing } from "@/lib/job-link/listing";
 import type { ParseJobResult, ParseJobSource, ParsedJobFields } from "@/lib/job-link/types";
 import { extractUrlFields } from "@/lib/job-link/url-heuristics";
 
@@ -202,23 +205,33 @@ export function extractJobFieldsFromHtml(html: string, url: string): ParseJobRes
     }
   }
 
+  // Read before the early return: a closed posting often shows nothing else.
+  const listing = pageSaysClosed($, ownContentText($)) ? "closed" : "open";
+
   if (!hasUsefulPublicFields(fields)) {
     logDiagnostics(diagnostics, "no-useful-fields");
     return {
       ok: false,
+      ...(listing === "closed" && { listing }),
       error:
         "Couldn't extract details from that page. Some sites block auto-fill — enter the fields manually.",
     };
   }
 
   logDiagnostics(diagnostics, "ok");
+  const description = descriptionFromPage($, fields.role);
+  if (description) fields.description = description;
 
   return {
     ok: true,
     fields,
     source: applyPrimarySource(diagnostics),
+    listing,
+    ...(listing === "closed" && { warning: CLOSED_WARNING }),
   };
 }
+
+const CLOSED_WARNING = "That posting has closed. We filled what we could.";
 
 function hasUsefulPublicFields(fields: ParsedJobFields): boolean {
   return Boolean(fields.role || fields.company || fields.location);
@@ -271,10 +284,6 @@ function warningFromError(error: unknown): string {
         return "That site is showing a bot challenge — we filled what we could from the link.";
       case "rate_limited":
         return "We're being rate-limited — we filled what we could from the link.";
-      case "expired":
-        return "That posting may have expired — we filled what we could from the link.";
-      case "not_found":
-        return "We couldn't find that posting — we filled what we could from the link.";
       case "timeout":
         return "That site was slow to respond — we filled what we could from the link.";
       case "too_large":
@@ -294,8 +303,24 @@ function errorMessage(error: unknown): string {
   return "Could not read that job posting.";
 }
 
+/** The link's own words are all that is left of a posting we cannot read. */
+function fromUrlOnly(
+  url: string,
+  outcome: { warning: string; error: string; listing?: Listing },
+): ParseJobResult {
+  const { warning, error, listing } = outcome;
+  const fallback = extractJobFieldsFromUrl(url);
+  return fallback.ok ? { ...fallback, warning, listing } : { ok: false, error, listing };
+}
+
+const isGoneError = (error: unknown) =>
+  error instanceof JobParseError && (error.code === "expired" || error.code === "not_found");
+
 export async function parseJobLink(url: string): Promise<ParseJobResult> {
-  const { fetchJobPageHtml } = await import("@/lib/job-link/fetch-page");
+  const [{ fetchJobPageHtml }, { fetchFromAtsApi }] = await Promise.all([
+    import("@/lib/job-link/fetch-page"),
+    import("@/lib/job-link/ats-api"),
+  ]);
 
   // Many companies embed Ashby/Greenhouse on their own domain with the job
   // ID in the query string. Rewriting to the canonical ATS host before
@@ -304,19 +329,22 @@ export async function parseJobLink(url: string): Promise<ParseJobResult> {
   const canonicalUrl = canonicalizeJobUrl(url);
   const useCanonical = canonicalUrl !== url;
 
-  // Official ATS JSON APIs (Greenhouse, Lever) first: they return clean,
-  // structured data and never trip the bot challenge that the rendered HTML
-  // pages serve to datacenter IPs. Falls through to HTML scraping on a miss.
-  try {
-    const { fetchFieldsFromAtsApi } = await import("@/lib/job-link/ats-api");
-    const apiFields =
-      (await fetchFieldsFromAtsApi(canonicalUrl)) ??
-      (useCanonical ? await fetchFieldsFromAtsApi(url) : null);
-    if (apiFields && (apiFields.role || apiFields.company)) {
-      return { ok: true, fields: apiFields, source: "json-ld" };
-    }
-  } catch {
-    // Non-fatal — fall through to the HTML pipeline.
+  // Official ATS JSON APIs first: they return clean, structured data and never
+  // trip the bot challenge that the rendered pages serve to datacenter IPs.
+  // Falls through to HTML scraping on a miss.
+  const api = await fetchFromAtsApi(canonicalUrl);
+  if (api && !api.closed && (api.fields.role || api.fields.company)) {
+    return { ok: true, fields: api.fields, source: "json-ld", listing: "open" };
+  }
+  // The rewritten URL guesses the board's name, so "not found" there may only
+  // mean a wrong guess. On the platform's own link it means the job is gone,
+  // and its page now shows the company's job list, not this job.
+  if (api?.closed && !useCanonical) {
+    return fromUrlOnly(url, {
+      warning: CLOSED_WARNING,
+      error: "That posting has closed.",
+      listing: "closed",
+    });
   }
 
   if (useCanonical) {
@@ -333,13 +361,10 @@ export async function parseJobLink(url: string): Promise<ParseJobResult> {
     const html = await fetchJobPageHtml(url);
     return extractJobFieldsFromHtml(html, url);
   } catch (error) {
-    const urlFallback = extractJobFieldsFromUrl(url);
-    if (urlFallback.ok) {
-      return {
-        ...urlFallback,
-        warning: warningFromError(error),
-      };
-    }
-    return { ok: false, error: errorMessage(error) };
+    return fromUrlOnly(url, {
+      warning: isGoneError(error) ? CLOSED_WARNING : warningFromError(error),
+      error: errorMessage(error),
+      ...(isGoneError(error) && { listing: "closed" as const }),
+    });
   }
 }

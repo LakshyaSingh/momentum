@@ -102,7 +102,11 @@ export function ApplicationsTabsView({
         </div>
 
         <div className={cn(tab !== "queue" && "hidden")}>
-          <QueueView serverRows={queuedRows} onCountChange={setQueuedCount} />
+          <QueueView
+            serverRows={queuedRows}
+            active={tab === "queue"}
+            onCountChange={setQueuedCount}
+          />
         </div>
       </ScrollReveal>
     </>

@@ -3,17 +3,20 @@
 import { Flame } from "lucide-react";
 import { AnimatedNumber } from "./animated-number";
 import { GlassCard } from "@/components/glass/glass-card";
+import { streakMessage } from "@/lib/streak-message";
 import { usePendingCount } from "@/components/applications/optimistic-applications";
 
 export function StreakDisplay({
   current: confirmedCurrent,
   longest: confirmedLongest,
   appliedToday,
+  dayOffToday,
 }: {
   current: number;
   longest: number;
   /** Confirmed count for today; the first application of the day extends the streak. */
   appliedToday: number;
+  dayOffToday: boolean;
 }) {
   const pendingToday = usePendingCount("today");
   const startsToday = appliedToday === 0 && pendingToday > 0;
@@ -42,15 +45,11 @@ export function StreakDisplay({
         </div>
       </div>
       <p className="mt-4 text-sm text-muted-foreground">
-        {current === 0
-          ? "Log one application today to start your streak."
-          : current < longest
-          ? `Your record is ${longest} days. You can break it.`
-          : current >= 100
-          ? "Few people get this far. Keep going."
-          : current >= 30
-          ? "This is who you are now. A job-hunt machine."
-          : "Don't break the chain."}
+        {streakMessage({
+          current,
+          longest,
+          resting: dayOffToday && appliedToday + pendingToday === 0,
+        })}
       </p>
     </GlassCard>
   );

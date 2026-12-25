@@ -3,6 +3,7 @@
 import { CalendarDays, Flame, TrendingUp, Trophy, Star, Mail } from "lucide-react";
 import { GlassCard } from "@/components/glass/glass-card";
 import { AnimatedNumber } from "@/components/dashboard/animated-number";
+import { formatDate } from "@/lib/utils";
 import type { ProductivityStats } from "@/lib/analytics";
 
 export function ProductivityCards({ stats }: { stats: ProductivityStats }) {
@@ -23,7 +24,7 @@ export function ProductivityCards({ stats }: { stats: ProductivityStats }) {
         <span className="text-display-md font-semibold tracking-tighter text-muted-foreground/60">-</span>
       ),
       sub: stats.bestDay
-        ? stats.bestDay.date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+        ? formatDate(stats.bestDay.date, { timeZone: "UTC" })
         : "no data yet",
     },
     {

@@ -13,7 +13,8 @@ import { ApplicationsOverTime } from "./applications-over-time";
 import { TopCompanies } from "./top-companies";
 import { FunnelChart } from "./funnel-chart";
 import { ProductivityCards } from "./productivity-cards";
-import type { FunnelStage, ProductivityStats } from "@/lib/analytics";
+import { StageTimes } from "./stage-times";
+import type { FunnelStage, ProductivityStats, StageTime } from "@/lib/analytics";
 import type { ApplicationStatus } from "@prisma/client";
 import { EASE_OUT } from "@/lib/motion";
 
@@ -22,9 +23,10 @@ interface AnalyticsClientProps {
   applications: { id: string; applicationDate: string; company: string; status: ApplicationStatus }[];
   funnel: FunnelStage[];
   productivity: ProductivityStats;
+  stageTimes: StageTime[];
 }
 
-export function AnalyticsClient({ applications, funnel, productivity }: AnalyticsClientProps) {
+export function AnalyticsClient({ applications, funnel, productivity, stageTimes }: AnalyticsClientProps) {
   const [range, setRange] = useState<TimeRange>("30d");
 
   const dataInRange = useMemo(() => {
@@ -61,6 +63,8 @@ export function AnalyticsClient({ applications, funnel, productivity }: Analytic
             <FunnelChart stages={funnel} />
             <TopCompanies rows={top} />
           </div>
+
+          <StageTimes stages={stageTimes} />
 
           <ProductivityCards stats={productivity} />
         </motion.div>

@@ -28,7 +28,9 @@ import {
 import type {
   FunnelStage,
   ProductivityStats,
+  StageTime,
 } from "@/lib/analytics";
+import { stageTimeLabel } from "@/lib/analytics";
 import type { HeatmapApplication } from "@/lib/calendar-data";
 import { formatDate, isoDateKey } from "@/lib/utils";
 
@@ -139,7 +141,7 @@ function QueueGlassScene({ rows }: { rows: QueuedJobRow[] }) {
           </div>
           <ul className="divide-y divide-border/60">
             {rows.map((row) => (
-              <li key={row.id} className="flex items-center gap-3 px-4 py-3">
+              <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
                 <span className="size-4 shrink-0 rounded-md border border-input bg-background" />
                 <span className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-background/60 text-xs font-medium uppercase ring-1 ring-border/40">
                   {queuedJobLabel(row).slice(0, 2)}
@@ -150,6 +152,11 @@ function QueueGlassScene({ rows }: { rows: QueuedJobRow[] }) {
                       {queuedJobLabel(row)}
                     </span>
                     <ExternalLink className="size-3.5 shrink-0 text-muted-foreground/60" />
+                    {row.closed && (
+                      <span className="hidden shrink-0 rounded-full border border-border/70 px-2 text-xs leading-5 text-muted-foreground sm:inline">
+                        Closed
+                      </span>
+                    )}
                   </div>
                   <p className="truncate text-xs text-muted-foreground">
                     {row.role?.trim() || "No role yet"}
@@ -165,6 +172,13 @@ function QueueGlassScene({ rows }: { rows: QueuedJobRow[] }) {
                 <span className="inline-flex size-8 items-center justify-center">
                   <MoreHorizontal className="size-4" />
                 </span>
+                {row.closed && (
+                  <p className="flex basis-full pl-[68px] text-xs sm:hidden">
+                    <span className="rounded-full border border-border/70 px-2 leading-5 text-muted-foreground">
+                      Closed
+                    </span>
+                  </p>
+                )}
               </li>
             ))}
           </ul>
@@ -333,10 +347,12 @@ export function AnalyticsGlassScene({
   applications,
   funnel,
   productivity,
+  stageTimes,
 }: {
   applications: AnalyticsApplication[];
   funnel: FunnelStage[];
   productivity: ProductivityStats;
+  stageTimes: StageTime[];
 }) {
   const companyCounts = new Map<string, number>();
   for (const application of applications) {
@@ -415,6 +431,25 @@ export function AnalyticsGlassScene({
             </SceneCard>
           </div>
 
+          <SceneCard className="p-6">
+            <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Typical time in each stage</p>
+            {stageTimes.length === 0 ? (
+              <p className="py-12 text-center text-sm">&nbsp;</p>
+            ) : (
+              <>
+                <div className="mt-5 space-y-3">
+                  {stageTimes.map((stage) => (
+                    <div key={stage.status} className="space-y-1.5">
+                      <div className="flex justify-between text-sm"><span>{STATUS_LABELS[stage.status]}</span><span className="text-muted-foreground">{stageTimeLabel(stage.medianDays)}</span></div>
+                      <div className="h-1.5 rounded-full bg-foreground/10" />
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-4 text-xs">&nbsp;</p>
+              </>
+            )}
+          </SceneCard>
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {productivitySceneValues(productivity).map(({ label, value, sub }) => (
               <SceneCard key={label} className="p-5">
@@ -432,11 +467,13 @@ export function AnalyticsGlassScene({
 
 export function CalendarGlassScene({
   heatmap,
+  daysOff,
   current,
   longest,
   today,
 }: {
   heatmap: HeatmapApplication[];
+  daysOff: string[];
   current: number;
   longest: number;
   today: number;
@@ -446,7 +483,7 @@ export function CalendarGlassScene({
     const key = isoDateKey(new Date(application.applicationDate));
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
-  const cells = heatmapCells(counts);
+  const cells = heatmapCells(counts, new Set(daysOff));
 
   return (
     <PrimaryGlassSceneFrame>
@@ -536,7 +573,7 @@ function analyticsBars(applications: AnalyticsApplication[]) {
 
 function productivitySceneValues(stats: ProductivityStats) {
   return [
-    { label: "Best day", value: stats.bestDay?.count ?? "-", sub: stats.bestDay ? formatDate(stats.bestDay.date) : "no data yet" },
+    { label: "Best day", value: stats.bestDay?.count ?? "-", sub: stats.bestDay ? formatDate(stats.bestDay.date, { timeZone: "UTC" }) : "no data yet" },
     { label: "Per week", value: stats.avgPerWeek.toFixed(1), sub: "average" },
     { label: "Longest streak", value: stats.longestStreak, sub: stats.longestStreak === 1 ? "day" : "days" },
     {
@@ -549,7 +586,8 @@ function productivitySceneValues(stats: ProductivityStats) {
   ];
 }
 
-function heatmapCells(counts: Map<string, number>) {
+/** -1 for a future day, -2 for a planned day off with nothing logged. */
+function heatmapCells(counts: Map<string, number>, daysOff: Set<string>) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const start = new Date(today);
@@ -560,12 +598,15 @@ function heatmapCells(counts: Map<string, number>) {
     Array.from({ length: 7 }, (_, day) => {
       const date = new Date(start);
       date.setDate(start.getDate() + week * 7 + day);
-      return date > today ? -1 : counts.get(isoDateKey(date)) ?? 0;
+      if (date > today) return -1;
+      const key = isoDateKey(date);
+      return counts.get(key) ?? (daysOff.has(key) ? -2 : 0);
     }),
   );
 }
 
 function heatmapIntensity(count: number) {
+  if (count === -2) return "ring-1 ring-inset ring-foreground/25";
   if (count < 0) return "bg-transparent";
   if (count === 0) return "bg-foreground/5";
   if (count === 1) return "bg-foreground/15";

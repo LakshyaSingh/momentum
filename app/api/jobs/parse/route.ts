@@ -4,6 +4,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { parseJobLink } from "@/lib/job-link/extract-fields";
 import { assertSafeJobUrl } from "@/lib/job-link/is-safe-url";
 
+export const runtime = "nodejs";
+
 const BodySchema = z.object({
   url: z.string().trim().min(1, "Job link is required").max(2048),
 });
@@ -42,13 +44,14 @@ export async function POST(request: Request) {
   try {
     const result = await parseJobLink(body.url);
     if (!result.ok) {
-      return NextResponse.json({ error: result.error }, { status: 422 });
+      return NextResponse.json({ error: result.error, listing: result.listing }, { status: 422 });
     }
 
     return NextResponse.json({
       fields: result.fields,
       source: result.source,
       warning: result.warning,
+      listing: result.listing,
     });
   } catch (error) {
     const message =

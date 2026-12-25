@@ -1,6 +1,5 @@
-import type { PrismaClient } from "@prisma/client";
 import { unstable_cache } from "next/cache";
-import { prisma } from "@/lib/prisma";
+import { prisma, type Db } from "@/lib/prisma";
 import {
   applicationStatsTag,
   type StreakInfo,
@@ -13,6 +12,7 @@ import {
   loadDailyCountsFromApplications,
   totalApplicationsFromDailyCounts,
 } from "@/lib/application-stats";
+import { dayOffKeys, daysOffQuery } from "@/lib/days-off";
 import type { ApplicationRow } from "@/components/applications/data-table";
 import { toApplicationRow } from "@/lib/applications-list";
 
@@ -32,13 +32,14 @@ export type DashboardSnapshot = {
  */
 type DashboardData = {
   dailyCounts: Record<string, number>;
+  daysOff: string[];
   recentRows: ApplicationRow[];
 };
 
 export async function loadDashboardData(
   userId: string,
   timeZone: string,
-  db: PrismaClient = prisma,
+  db: Db = prisma,
 ): Promise<DashboardData> {
   const findRecent = () =>
     db.application.findMany({
@@ -55,19 +56,22 @@ export async function loadDashboardData(
   // Batched so both share one set of transaction round trips. One failure fails
   // the whole batch, so the fallback re-reads the recent rows as well.
   try {
-    const [countRows, recent] = await db.$transaction([
+    const [countRows, recent, daysOff] = await db.$transaction([
       dailyCountsQuery(userId, timeZone, db),
       findRecent(),
+      daysOffQuery(userId, db),
     ]);
     return {
       dailyCounts: dailyCountsFromRows(countRows),
+      daysOff: dayOffKeys(daysOff),
       recentRows: recent.map(toApplicationRow),
     };
   } catch (error) {
     console.error("Dashboard batch failed, falling back", error);
     const dailyCounts = await loadDailyCountsFromApplications(userId, timeZone);
     const recent = await findRecent();
-    return { dailyCounts, recentRows: recent.map(toApplicationRow) };
+    const daysOff = dayOffKeys(await daysOffQuery(userId, db));
+    return { dailyCounts, daysOff, recentRows: recent.map(toApplicationRow) };
   }
 }
 
@@ -79,9 +83,9 @@ export async function getDashboardSnapshot(
 ): Promise<DashboardSnapshot> {
   const timeZone = timezone || "UTC";
 
-  const { dailyCounts, recentRows } = await unstable_cache(
+  const { dailyCounts, daysOff, recentRows } = await unstable_cache(
     () => loadDashboardData(userId, timeZone),
-    ["dashboard-data", userId, timeZone],
+    ["dashboard-data-v2", userId, timeZone],
     {
       revalidate: STATS_CACHE_SECONDS,
       tags: [applicationStatsTag(userId)],
@@ -94,7 +98,7 @@ export async function getDashboardSnapshot(
   );
 
   return {
-    streaks: streakInfoFromDailyCounts(dailyCounts, timeZone),
+    streaks: streakInfoFromDailyCounts(dailyCounts, timeZone, daysOff),
     totalAll: totalApplicationsFromDailyCounts(dailyCounts),
     recentRows,
     weekTotal,

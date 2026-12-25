@@ -25,11 +25,15 @@ export function JobLinkField({
 }: JobLinkFieldProps) {
   const [parsing, setParsing] = useState(false);
   const lastParsedUrl = useRef<string | null>(null);
+  // The link the form opened with. Leaving the field untouched must not read it
+  // again and write over details the user has since corrected.
+  const openedWith = useRef(value.trim());
 
   async function parseLink(url: string, { quiet = false }: { quiet?: boolean } = {}) {
     const trimmed = url.trim();
     if (!looksLikeHttpUrl(trimmed) || parsing) return;
     if (lastParsedUrl.current === trimmed) return;
+    if (quiet && trimmed === openedWith.current) return;
 
     setParsing(true);
     try {
@@ -138,7 +142,7 @@ export function JobLinkField({
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        Paste a job posting link and we&apos;ll try to fill the title, company, location, salary, recruiter, and notes.
+        Paste a job posting link and we&apos;ll try to fill the title, company, location, salary, recruiter, and notes. The job description is saved too, when the site shares it.
       </p>
     </div>
   );

@@ -1,12 +1,14 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { ArrowLeft, ChevronRight, ExternalLink } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { GlassCard } from "@/components/glass/glass-card";
-import { StatusPill, STATUS_LABELS } from "@/components/applications/status-pill";
+import { StatusPill } from "@/components/applications/status-pill";
+import { StatusTimeline } from "@/components/applications/status-timeline";
+import { safeTimezone } from "@/lib/application-stats";
 import { responseReceivedForStatus } from "@/lib/response-received";
-import { formatDate, formatRelative } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ScrollReveal } from "@/components/motion/scroll-reveal";
 
@@ -24,8 +26,10 @@ export default async function ApplicationDetailPage({
     include: {
       events: { orderBy: { occurredAt: "asc" } },
     },
+    omit: { jobDescription: false },
   });
   if (!app) notFound();
+  const timeZone = safeTimezone(user.timezone);
 
   return (
     <div className="space-y-8">
@@ -61,12 +65,12 @@ export default async function ApplicationDetailPage({
 
       <ScrollReveal delay={0.05}>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <DetailItem label="Applied">{formatDate(app.applicationDate)}</DetailItem>
+          <DetailItem label="Applied">{formatDate(app.applicationDate, { timeZone })}</DetailItem>
           <DetailItem label="Salary">{app.salary ?? "-"}</DetailItem>
           <DetailItem label="Recruiter">{app.recruiter ?? "-"}</DetailItem>
           <DetailItem label="Referral">{app.referral ?? "-"}</DetailItem>
           <DetailItem label="Follow-up">
-            {app.followUpDate ? formatDate(app.followUpDate) : "-"}
+            {app.followUpDate ? formatDate(app.followUpDate, { timeZone }) : "-"}
           </DetailItem>
           <DetailItem label="Interview stage">{app.interviewStage ?? "-"}</DetailItem>
         </div>
@@ -83,24 +87,34 @@ export default async function ApplicationDetailPage({
 
       <ScrollReveal>
         <GlassCard className="p-6">
-          <h2 className="mb-4 text-sm font-medium text-muted-foreground">Timeline</h2>
-          <ol className="space-y-4">
-            {app.events.map((e, i) => (
-              <li key={e.id} className="relative pl-6">
-                <span className="absolute left-0 top-1.5 size-3 rounded-full bg-foreground/80" />
-                {i < app.events.length - 1 && (
-                  <span className="absolute left-[5px] top-4 h-full w-px bg-border" />
-                )}
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <span className="font-medium">{STATUS_LABELS[e.status]}</span>
-                  <span className="text-xs text-muted-foreground">{formatRelative(e.occurredAt)}</span>
-                </div>
-                {e.note && <p className="mt-1 text-sm text-muted-foreground">{e.note}</p>}
-              </li>
-            ))}
-          </ol>
+          <StatusTimeline
+            applicationId={app.id}
+            timeZone={timeZone}
+            events={app.events.map((event) => ({
+              id: event.id,
+              status: event.status,
+              occurredAt: event.occurredAt.toISOString(),
+              note: event.note,
+            }))}
+          />
         </GlassCard>
       </ScrollReveal>
+
+      {app.jobDescription && (
+        <ScrollReveal>
+          <GlassCard className="p-6">
+            <details className="group">
+              <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+                <ChevronRight className="size-4 transition-transform duration-200 group-open:rotate-90" />
+                Job description
+              </summary>
+              <p className="mt-3 max-w-prose whitespace-pre-wrap text-sm leading-relaxed">
+                {app.jobDescription}
+              </p>
+            </details>
+          </GlassCard>
+        </ScrollReveal>
+      )}
     </div>
   );
 }

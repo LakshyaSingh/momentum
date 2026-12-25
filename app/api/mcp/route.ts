@@ -1,14 +1,19 @@
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
 import type { AuthInfo } from "@modelcontextprotocol/server";
+import { after } from "next/server";
 import { z } from "zod";
 import { ApplicationStatus } from "@prisma/client";
 import { verifyAccessToken } from "@/lib/supabase/verify-token";
+import { toMatchSummary, type ApplicationMatch } from "@/lib/applications/duplicates";
 import {
+  addStatusEventForUser,
   createApplicationForUser,
   deleteApplicationForUser,
+  findMatchesForUser,
   getApplicationForUser,
   getSearchSummaryForUser,
   listApplicationsForUser,
+  saveMissingDescription,
   transitionStatusForUser,
   updateApplicationForUser,
 } from "@/lib/applications/service";
@@ -17,6 +22,7 @@ import {
   type ApplicationsQuery,
 } from "@/lib/applications-list";
 import { parseJobLink } from "@/lib/job-link/extract-fields";
+import { DATE_KEY, isoDateKeyInTimezone, parseDateInTimezone } from "@/lib/utils";
 import { assertSafeJobUrl } from "@/lib/job-link/is-safe-url";
 
 export const runtime = "nodejs";
@@ -39,6 +45,25 @@ const fail = (message: string): ToolResult => ({
   content: [{ type: "text", text: message }],
   isError: true,
 });
+
+/** A match with its date as the user's calendar day, ready to say out loud. */
+function describeMatch(match: ApplicationMatch, timezone: string) {
+  const { kind: _kind, applicationDate: _date, ...rest } = toMatchSummary(match);
+  return { ...rest, appliedOn: isoDateKeyInTimezone(match.application.applicationDate, timezone) };
+}
+
+/** Stages in order. An answer (offer, rejection, …) outranks every stage. */
+const STATUS_RANK: Record<ApplicationStatus, number> = {
+  APPLIED: 0,
+  OA: 1,
+  RECRUITER_SCREEN: 2,
+  INTERVIEW: 3,
+  FINAL_ROUND: 4,
+  OFFER: 5,
+  REJECTED: 5,
+  GHOSTED: 5,
+  WITHDRAWN: 5,
+};
 
 /** Pull the token-scoped user out of the request auth info. */
 function authedUser(ctx: { http?: { authInfo?: AuthInfo } }) {
@@ -82,7 +107,7 @@ const handler = createMcpHandler(
       {
         title: "Create application",
         description:
-          "Add a job application to the tracker. Use this when an email confirms a new application was submitted (e.g. a 'thanks for applying' message). applicationDate defaults to today if omitted.",
+          "Add a job application to the tracker. Use this when an email confirms a new application was submitted (e.g. a 'thanks for applying' message). applicationDate defaults to today if omitted; pass the real date when adding an older one. If the job looks like one already in the tracker, nothing is saved and the existing entry is returned: ask the user whether to update that entry or add a separate application, then call again with ifDuplicate. A role the user applied to before that has since reopened is not a duplicate: it is added as a new application, and the earlier ones are listed in previousApplications.",
         inputSchema: z.object({
           company: z.string().min(1).describe("Company name"),
           role: z.string().min(1).describe("Job title / role"),
@@ -107,42 +132,110 @@ const handler = createMcpHandler(
           interviewStage: z.string().optional(),
           offerStatus: z.string().optional(),
           followUpDate: z.string().optional().describe("ISO date"),
+          ifDuplicate: z
+            .enum(["ask", "update", "create"])
+            .optional()
+            .describe(
+              "What to do when the job is already in the tracker. ask (default): save nothing and return the existing entry. update: add the details given here to the existing entry; its date is kept and its status never moves backwards. create: add a separate application anyway. Only use update or create after the user has chosen.",
+            ),
         }),
         annotations: { ...WRITE, idempotentHint: false },
       },
       async (input, ctx) => {
         const auth = authedUser(ctx);
         if (!auth) return fail("Unauthorized");
-        const result = await createApplicationForUser(
-          auth.userId,
-          auth.timezone,
-          {
-            company: input.company,
-            role: input.role,
-            status: input.status ?? ApplicationStatus.APPLIED,
-            applicationDate: input.applicationDate
-              ? new Date(input.applicationDate)
-              : new Date(),
-            location: input.location,
-            jobLink: input.jobLink,
-            companyDomain: input.companyDomain,
-            salary: input.salary,
-            recruiter: input.recruiter,
-            referral: input.referral,
-            notes: input.notes,
-            interviewStage: input.interviewStage,
-            offerStatus: input.offerStatus,
-            followUpDate: input.followUpDate
-              ? new Date(input.followUpDate)
-              : undefined,
-          } as Parameters<typeof createApplicationForUser>[2],
-        );
+        const { userId, timezone } = auth;
+        const applicationDate = input.applicationDate
+          ? parseDateInTimezone(input.applicationDate, timezone)
+          : new Date();
+        const followUpDate = input.followUpDate
+          ? parseDateInTimezone(input.followUpDate, timezone)
+          : undefined;
+        if (Number.isNaN(applicationDate.getTime())) return fail("applicationDate is not a date");
+
+        const [matches = []] = await findMatchesForUser(userId, [{ ...input, applicationDate }]);
+        const duplicate = matches.find(({ kind }) => kind === "duplicate");
+        const { ifDuplicate = "ask", ...fields } = input;
+
+        if (duplicate && ifDuplicate === "ask") {
+          return json({
+            created: false,
+            duplicate: true,
+            existing: describeMatch(duplicate, timezone),
+            next: "Nothing was saved. Ask the user whether to update this entry (ifDuplicate: \"update\") or add a separate application (ifDuplicate: \"create\").",
+          });
+        }
+
+        if (duplicate && ifDuplicate === "update") {
+          const { id, status: current } = duplicate.application;
+          const given = fields.status;
+          const status = given && STATUS_RANK[given] > STATUS_RANK[current] ? given : undefined;
+          const existing = await getApplicationForUser(userId, id);
+          const notes =
+            fields.notes && existing?.notes && !existing.notes.includes(fields.notes)
+              ? `${existing.notes}\n\n${fields.notes}`
+              : fields.notes;
+          const result = await updateApplicationForUser(userId, timezone, {
+            id,
+            // Only what was actually given: an empty value would clear a field.
+            ...Object.fromEntries(
+              Object.entries({
+                location: fields.location,
+                jobLink: fields.jobLink,
+                companyDomain: fields.companyDomain,
+                salary: fields.salary,
+                recruiter: fields.recruiter,
+                referral: fields.referral,
+                interviewStage: fields.interviewStage,
+                offerStatus: fields.offerStatus,
+                notes,
+                status,
+                followUpDate,
+              }).filter(([, value]) => value),
+            ),
+          });
+          if (!result.ok) return fail(result.error);
+          return json({
+            created: false,
+            updated: true,
+            id,
+            status: status ?? current,
+            ...(given && given !== current && !status
+              ? { note: `Status stays ${current}; ${given} would move it backwards.` }
+              : {}),
+          });
+        }
+
+        const result = await createApplicationForUser(userId, timezone, {
+          company: fields.company,
+          role: fields.role,
+          status: fields.status ?? ApplicationStatus.APPLIED,
+          applicationDate,
+          location: fields.location,
+          jobLink: fields.jobLink,
+          companyDomain: fields.companyDomain,
+          salary: fields.salary,
+          recruiter: fields.recruiter,
+          referral: fields.referral,
+          notes: fields.notes,
+          interviewStage: fields.interviewStage,
+          offerStatus: fields.offerStatus,
+          followUpDate,
+        });
         if (!result.ok) return fail(result.error);
+
+        const { id } = result;
+        const { jobLink } = fields;
+        if (jobLink) after(() => saveMissingDescription(id, jobLink));
         return json({
           ok: true,
-          id: result.id,
+          created: true,
+          id,
           currentStreak: result.currentStreak,
           milestone: result.milestone,
+          ...(matches.length > 0 && {
+            previousApplications: matches.slice(0, 3).map((m) => describeMatch(m, timezone)),
+          }),
         });
       },
     );
@@ -209,7 +302,7 @@ const handler = createMcpHandler(
       {
         title: "Get application",
         description:
-          "Fetch a single application by id, including its full status timeline.",
+          "Fetch a single application by id, including its full status timeline and the saved job description when there is one.",
         inputSchema: z.object({ id: z.string().min(1) }),
         annotations: READ_ONLY,
       },
@@ -227,19 +320,39 @@ const handler = createMcpHandler(
       {
         title: "Update application status",
         description:
-          "Transition an application to a new status (writes a timeline event). Use this when an email changes the outcome — e.g. a rejection ('we've moved forward with other candidates') sets status to REJECTED.",
+          "Record a status change on an application (writes a timeline event). Use this when an email changes the outcome, e.g. a rejection ('we've moved forward with other candidates') sets status to REJECTED. Pass occurredOn with the date of the email when it was not today. A change dated before the latest one is added to the history without altering the current status, which is returned as currentStatus.",
         inputSchema: z.object({
           id: z.string().min(1),
           status: z.enum(STATUS_VALUES),
+          occurredOn: z
+            .string()
+            .optional()
+            .describe("The day it happened, YYYY-MM-DD or ISO date; defaults to now"),
+          note: z.string().max(500).optional().describe("Shown under this step in the timeline"),
         }),
         annotations: { ...WRITE, idempotentHint: false },
       },
-      async ({ id, status }, ctx) => {
+      async ({ id, status, occurredOn, note }, ctx) => {
         const auth = authedUser(ctx);
         if (!auth) return fail("Unauthorized");
-        const result = await transitionStatusForUser(auth.userId, id, status);
-        if (!result.ok) return fail(result.error);
-        return json({ ok: true, id, status });
+        if (!occurredOn && !note) {
+          const result = await transitionStatusForUser(auth.userId, id, status);
+          return result.ok ? json({ ok: true, id, currentStatus: status }) : fail(result.error);
+        }
+
+        const date = occurredOn ? parseDateInTimezone(occurredOn, auth.timezone) : new Date();
+        if (Number.isNaN(date.getTime())) return fail("occurredOn is not a date");
+        const day =
+          occurredOn && DATE_KEY.test(occurredOn)
+            ? occurredOn
+            : isoDateKeyInTimezone(date, auth.timezone);
+        const result = await addStatusEventForUser(auth.userId, auth.timezone, {
+          applicationId: id,
+          status,
+          day,
+          note,
+        });
+        return result.ok ? json({ ok: true, id, currentStatus: result.status }) : fail(result.error);
       },
     );
 
@@ -248,7 +361,7 @@ const handler = createMcpHandler(
       {
         title: "Update application",
         description:
-          "Update one or more fields of an existing application. Only provided fields change. Changing `status` also records a timeline event.",
+          "Update one or more fields of an existing application. Only provided fields change; an empty string clears a field. Changing `status` also records a timeline event dated now (use update_application_status to give a date).",
         inputSchema: z.object({
           id: z.string().min(1),
           company: z.string().optional(),
@@ -272,13 +385,19 @@ const handler = createMcpHandler(
         const auth = authedUser(ctx);
         if (!auth) return fail("Unauthorized");
         const { id, applicationDate, followUpDate, ...rest } = input;
-        const result = await updateApplicationForUser(auth.userId, {
+        const result = await updateApplicationForUser(auth.userId, auth.timezone, {
           id,
           ...rest,
           ...(applicationDate
-            ? { applicationDate: new Date(applicationDate) }
+            ? { applicationDate: parseDateInTimezone(applicationDate, auth.timezone) }
             : {}),
-          ...(followUpDate ? { followUpDate: new Date(followUpDate) } : {}),
+          ...(followUpDate !== undefined
+            ? {
+                followUpDate: followUpDate
+                  ? parseDateInTimezone(followUpDate, auth.timezone)
+                  : null,
+              }
+            : {}),
         });
         if (!result.ok) return fail(result.error);
         return json({ ok: true, id });
@@ -311,7 +430,7 @@ const handler = createMcpHandler(
       {
         title: "Get job-search summary",
         description:
-          "Return an aggregate snapshot of the user's job search: totals, current/longest streak, per-status counts, the applied→offer funnel, productivity stats (best day, avg/week, response & interview rates), and top companies. Use this to answer natural-language questions about how the search is going.",
+          "Return an aggregate snapshot of the user's job search: totals, current/longest streak, per-status counts, the applied→offer funnel, productivity stats (best day, avg/week, response & interview rates), typical days spent in each stage, and top companies. Use this to answer natural-language questions about how the search is going.",
         inputSchema: z.object({}),
         annotations: READ_ONLY,
       },
@@ -345,18 +464,23 @@ const handler = createMcpHandler(
         }
         const result = await parseJobLink(url);
         if (!result.ok) return fail(result.error);
+        // The description is long and saving it needs no help from the agent:
+        // create_application reads it from jobLink itself.
+        const { description, ...fields } = result.fields;
         return json({
-          fields: result.fields,
+          fields,
           source: result.source,
           warning: result.warning,
+          closed: result.listing === "closed",
+          hasDescription: Boolean(description),
         });
       },
     );
   },
   {
-    serverInfo: { name: "momentum", version: "2.0.0" },
+    serverInfo: { name: "momentum", version: "2.1.0" },
     instructions:
-      "Momentum is the user's job application tracker. Use find_applications to get an id before updating or deleting. Use get_search_summary for questions about progress, streaks or response rates.",
+      "Momentum is the user's job application tracker. Use find_applications to get an id before updating or deleting. Use get_search_summary for questions about progress, streaks or response rates. When create_application reports a duplicate, let the user decide; never pick for them.",
   },
 );
 

@@ -15,9 +15,11 @@ type QueueCaptureProps = {
    * kicks off the slow page parse; capture deliberately does not wait for that.
    */
   onCreated: (row: QueuedJobRow) => void;
+  /** The same posting is already waiting in the queue. */
+  isQueued: (url: string) => boolean;
 };
 
-export function QueueCapture({ onCreated }: QueueCaptureProps) {
+export function QueueCapture({ onCreated, isQueued }: QueueCaptureProps) {
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -25,6 +27,11 @@ export function QueueCapture({ onCreated }: QueueCaptureProps) {
   async function save(rawUrl: string) {
     const url = rawUrl.trim();
     if (!looksLikeHttpUrl(url) || saving) return;
+    if (isQueued(url)) {
+      toast.info("That job is already in To apply.");
+      setValue("");
+      return;
+    }
 
     setSaving(true);
     try {

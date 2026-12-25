@@ -1,5 +1,6 @@
 import { ArrowRight, Flame, Plus } from "lucide-react";
 import { STATUS_LABELS, statusColor } from "@/components/applications/status-pill";
+import { streakMessage } from "@/lib/streak-message";
 import type { ApplicationRow } from "@/components/applications/data-table";
 import { clamp, formatRelative, isoDateKey } from "@/lib/utils";
 
@@ -12,6 +13,7 @@ interface DashboardGlassSceneProps {
   goal: number;
   currentStreak: number;
   longestStreak: number;
+  resting: boolean;
   totalAll: number;
   weekTotal: number;
   days: Day[];
@@ -41,7 +43,11 @@ export function DashboardGlassScene(props: DashboardGlassSceneProps) {
               <SceneDailyGoal today={props.today} goal={props.goal} />
             </SceneCard>
             <div className="grid grid-cols-1 gap-4 md:col-span-2">
-              <SceneStreak current={props.currentStreak} longest={props.longestStreak} />
+              <SceneStreak
+                current={props.currentStreak}
+                longest={props.longestStreak}
+                resting={props.resting}
+              />
               <SceneCard className="p-5">
                 <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
                   All time
@@ -147,7 +153,15 @@ function SceneDailyGoal({ today, goal }: { today: number; goal: number }) {
   );
 }
 
-function SceneStreak({ current, longest }: { current: number; longest: number }) {
+function SceneStreak({
+  current,
+  longest,
+  resting,
+}: {
+  current: number;
+  longest: number;
+  resting: boolean;
+}) {
   return (
     <SceneCard className="relative overflow-hidden p-6">
       <div className="flex items-start justify-between">
@@ -165,15 +179,7 @@ function SceneStreak({ current, longest }: { current: number; longest: number })
         </div>
       </div>
       <p className="mt-4 text-sm text-muted-foreground">
-        {current === 0
-          ? "Log one application today to start your streak."
-          : current < longest
-            ? `Your record is ${longest} days. You can break it.`
-            : current >= 100
-              ? "Few people get this far. Keep going."
-              : current >= 30
-                ? "This is who you are now. A job-hunt machine."
-                : "Don't break the chain."}
+        {streakMessage({ current, longest, resting })}
       </p>
     </SceneCard>
   );

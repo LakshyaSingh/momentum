@@ -56,16 +56,22 @@ import {
   clearApplicationsIndexWarmCache,
   warmApplicationsNavigation,
 } from "@/lib/applications-index-client";
+import { MatchLine } from "@/components/applications/match-note";
+import { useApplicationMatches } from "@/lib/hooks/use-application-matches";
+import { jobKeyFromUrl } from "@/lib/job-link/job-key";
+import type { Listing } from "@/lib/job-link/listing";
 import type { ParsedJobFields } from "@/lib/job-link/types";
 import { cn } from "@/lib/utils";
 
 type QueueViewProps = {
   serverRows: QueuedJobRow[];
+  /** Both tabs stay mounted; lookups wait until this one is on screen. */
+  active: boolean;
   /** Keeps the tab badge and header count in sync without a server round-trip. */
   onCountChange?: (count: number) => void;
 };
 
-export function QueueView({ serverRows, onCountChange }: QueueViewProps) {
+export function QueueView({ serverRows, active, onCountChange }: QueueViewProps) {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
   const [rows, setRows] = useState<QueuedJobRow[]>(serverRows);
@@ -90,6 +96,38 @@ export function QueueView({ serverRows, onCountChange }: QueueViewProps) {
       setRows(serverRows.filter((r) => !applyingIds.current.has(r.id)));
     }
   }, [serverRows]);
+
+  const matches = useApplicationMatches(
+    rows.map(({ company, role, jobLink }) => ({ company, role, jobLink })),
+    active,
+  );
+
+  // Once per visit, ask the server to look again at postings it has not checked
+  // today. Labels appear when it answers; nothing waits for it.
+  const linksChecked = useRef(false);
+  const hasRows = rows.length > 0;
+  useEffect(() => {
+    if (!active || !hasRows || linksChecked.current) return;
+    linksChecked.current = true;
+    void (async () => {
+      try {
+        const res = await fetch("/api/queue/check-links", { method: "POST" });
+        if (!res.ok) return;
+        const { changed } = (await res.json()) as { changed: { id: string; closed: boolean }[] };
+        const closed = new Map(changed.map((job) => [job.id, job.closed]));
+        setRows((prev) =>
+          prev.map((r) => (closed.has(r.id) ? { ...r, closed: closed.get(r.id)! } : r)),
+        );
+      } catch {
+        /* the labels are a nicety */
+      }
+    })();
+  }, [active, hasRows]);
+
+  function isQueued(url: string) {
+    const key = jobKeyFromUrl(url)?.key;
+    return Boolean(key) && rows.some((r) => jobKeyFromUrl(r.jobLink)?.key === key);
+  }
 
   useEffect(() => {
     onCountChange?.(rows.length);
@@ -173,10 +211,11 @@ export function QueueView({ serverRows, onCountChange }: QueueViewProps) {
         });
         const data = (await response.json().catch(() => ({}))) as {
           fields?: ParsedJobFields;
+          listing?: Listing;
           error?: unknown;
         };
 
-        if (!response.ok || !data.fields) {
+        if ((!response.ok || !data.fields) && !data.listing) {
           if (!quiet) {
             toast.error(asMessage(data.error, "Couldn't read that job posting."));
           }
@@ -185,10 +224,12 @@ export function QueueView({ serverRows, onCountChange }: QueueViewProps) {
 
         const res = await updateQueuedJob({
           id: row.id,
-          company: data.fields.company,
-          role: data.fields.role,
-          location: data.fields.location,
-          salary: data.fields.salary,
+          company: data.fields?.company,
+          role: data.fields?.role,
+          location: data.fields?.location,
+          salary: data.fields?.salary,
+          jobDescription: data.fields?.description,
+          listing: data.listing,
         });
         if (!res.ok) {
           if (!quiet) toast.error(asMessage(res.error, "Couldn't update that row."));
@@ -331,7 +372,7 @@ export function QueueView({ serverRows, onCountChange }: QueueViewProps) {
 
   return (
     <div className="space-y-4">
-      <QueueCapture onCreated={handleCreated} />
+      <QueueCapture onCreated={handleCreated} isQueued={isQueued} />
 
       {rows.length === 0 ? (
         <GlassCard className="p-10 text-center">
@@ -373,7 +414,8 @@ export function QueueView({ serverRows, onCountChange }: QueueViewProps) {
           </div>
           <ul className="divide-y divide-border/60">
             <AnimatePresence initial={false}>
-            {rows.map((row) => {
+            {rows.map((row, index) => {
+              const match = matches[index];
               const isEnriching = enriching.has(row.id);
               const ready = canApplyDirectly(row);
               const days = daysWaiting(row.createdAt);
@@ -395,7 +437,7 @@ export function QueueView({ serverRows, onCountChange }: QueueViewProps) {
                       : { opacity: 0, transform: "translateX(28px)" }
                   }
                   transition={{ duration: DURATION_AMBIENT, ease: EASE_OUT }}
-                  className="flex items-center gap-3 px-4 py-3 transition-opacity"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 transition-opacity"
                 >
                   <Checkbox
                     checked={selected.has(row.id)}
@@ -424,6 +466,9 @@ export function QueueView({ serverRows, onCountChange }: QueueViewProps) {
                       >
                         <ExternalLink className="size-3.5" />
                       </a>
+                      {row.closed && (
+                        <span className={cn(CLOSED_LABEL, "hidden sm:inline")}>Closed</span>
+                      )}
                       {isEnriching && (
                         <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground/60" />
                       )}
@@ -433,6 +478,11 @@ export function QueueView({ serverRows, onCountChange }: QueueViewProps) {
                         (isEnriching ? "Reading posting…" : "No role yet")}
                       {row.location ? ` · ${row.location}` : ""}
                     </p>
+                    {match && (
+                      <p className="mt-0.5 hidden text-xs sm:block">
+                        <MatchLine match={match} />
+                      </p>
+                    )}
                   </div>
 
                   <span
@@ -488,6 +538,15 @@ export function QueueView({ serverRows, onCountChange }: QueueViewProps) {
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
+
+                  {/* The name has no room to share on a phone, so there these
+                      get a line of their own under the row. */}
+                  {(row.closed || match) && (
+                    <p className="flex basis-full flex-wrap items-center gap-x-2 gap-y-1 pl-[68px] text-xs sm:hidden">
+                      {row.closed && <span className={CLOSED_LABEL}>Closed</span>}
+                      {match && <MatchLine match={match} />}
+                    </p>
+                  )}
                 </motion.li>
               );
             })}
@@ -543,6 +602,10 @@ export function QueueView({ serverRows, onCountChange }: QueueViewProps) {
     </div>
   );
 }
+
+/** Keep in step with the copy in primary-route-glass-scenes.tsx. */
+const CLOSED_LABEL =
+  "shrink-0 rounded-full border border-border/70 px-2 text-xs leading-5 text-muted-foreground";
 
 function jobCount(n: number) {
   return `${n} ${n === 1 ? "job" : "jobs"}`;

@@ -18,7 +18,11 @@
     "test:company-logo": "tsx lib/company-logo.test.ts",
     "test:company-lookup": "tsx lib/company-lookup.test.ts",
     "test:analytics": "tsx lib/analytics.test.ts",
-    "test:excel": "tsx lib/excel.test.ts"
+    "test:excel": "tsx lib/excel.test.ts",
+    "test:links": "tsx lib/job-link/links.test.ts",
+    "test:duplicates": "tsx lib/applications/duplicates.test.ts",
+    "test:history": "tsx lib/applications/status-history.test.ts",
+    "test:input": "tsx lib/input.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -57,6 +61,7 @@
     "sonner": "^1.7.1",
     "tailwind-merge": "^2.6.0",
     "tailwindcss-animate": "^1.0.7",
+    "undici": "^7.30.5",
     "xlsx": "^0.18.5",
     "zod": "^4.6.5",
     "zustand": "^5.0.2"

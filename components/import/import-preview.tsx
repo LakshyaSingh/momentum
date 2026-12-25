@@ -11,10 +11,12 @@ import { Label } from "@/components/ui/label";
 import type { NormalizedRow } from "@/lib/excel";
 import { formatDate } from "@/lib/utils";
 
-type PreviewFilter = "all" | "valid" | "issues";
+type PreviewFilter = "all" | "valid" | "issues" | "logged";
 
 interface ImportPreviewProps {
   rows: NormalizedRow[];
+  /** `_sourceIndex` of rows already in the tracker. */
+  logged: Set<number>;
   onUpdateRow: (sourceIndex: number, patch: Partial<NormalizedRow>) => void;
 }
 
@@ -25,7 +27,7 @@ function toDateInputValue(date: Date) {
   return `${y}-${m}-${d}`;
 }
 
-function rowLabel(row: NormalizedRow) {
+export function rowLabel(row: NormalizedRow) {
   const parts: string[] = [];
   if (row._excelRow) parts.push(`Row ${row._excelRow}`);
   else parts.push(`#${row._sourceIndex + 1}`);
@@ -101,7 +103,7 @@ function ImportRowFixPanel({
   );
 }
 
-export function ImportPreview({ rows, onUpdateRow }: ImportPreviewProps) {
+export function ImportPreview({ rows, logged, onUpdateRow }: ImportPreviewProps) {
   const ok = rows.filter((r) => r._errors.length === 0).length;
   const bad = rows.length - ok;
 
@@ -126,15 +128,18 @@ export function ImportPreview({ rows, onUpdateRow }: ImportPreviewProps) {
   const visible = useMemo(() => {
     if (filter === "issues") return rows.filter((r) => r._errors.length > 0);
     if (filter === "valid") return rows.filter((r) => r._errors.length === 0).slice(0, 50);
+    if (filter === "logged") return rows.filter((r) => logged.has(r._sourceIndex)).slice(0, 50);
     return rows.slice(0, 25);
-  }, [rows, filter]);
+  }, [rows, filter, logged]);
 
   const hiddenCount =
     filter === "all" && rows.length > 25
       ? rows.length - 25
       : filter === "valid" && ok > 50
         ? ok - 50
-        : 0;
+        : filter === "logged" && logged.size > 50
+          ? logged.size - 50
+          : 0;
 
   return (
     <GlassCard className="overflow-hidden p-0">
@@ -172,8 +177,9 @@ export function ImportPreview({ rows, onUpdateRow }: ImportPreviewProps) {
             { id: "all" as const, label: "All rows" },
             { id: "valid" as const, label: "Valid only" },
             { id: "issues" as const, label: `Needs attention${bad > 0 ? ` (${bad})` : ""}` },
+            { id: "logged" as const, label: `Already logged${logged.size > 0 ? ` (${logged.size})` : ""}` },
           ] as const
-        ).map((tab) => (
+        ).filter((tab) => tab.id !== "logged" || logged.size > 0).map((tab) => (
           <button
             key={tab.id}
             type="button"
@@ -252,7 +258,11 @@ export function ImportPreview({ rows, onUpdateRow }: ImportPreviewProps) {
                       <StatusPill status={row.status} />
                     </td>
                     <td className="max-w-[12rem] px-4 py-3 text-xs text-amber-600 dark:text-amber-400">
-                      {row._errors.length > 0 ? row._errors.join(" · ") : ""}
+                      {row._errors.length > 0
+                        ? row._errors.join(" · ")
+                        : logged.has(row._sourceIndex)
+                          ? "Already logged"
+                          : ""}
                     </td>
                     <td className="px-4 py-3 text-right">
                       {row._errors.length > 0 && (

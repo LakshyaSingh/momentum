@@ -25,19 +25,23 @@ rejection lands, with no human typing involved.
 
 **Application tracking.** A filterable, sortable table over nine funnel stages (applied, OA,
 recruiter screen, interview, final round, offer, rejected, ghosted, withdrawn), with a rich
-create/edit sheet, per-application status timeline, and optimistic updates.
+create/edit sheet and optimistic updates. Each application has a status timeline where steps can be
+added late, redated, or removed, and keeps the job description from its link when the site shares it.
+A note appears when a job looks like one already logged, or when the same role was applied to before.
 
 **To apply queue.** Paste links while browsing and they are saved straight away, then filled in
 in the background. Saved jobs live in their own table, so they never move the streak, goal, or
 analytics until you mark them applied; doing so is instant and dates the application today. Rows can
-be selected and deleted in bulk.
+be selected and deleted in bulk. Postings are rechecked at most once a day and labelled when they
+close.
 
 **Habit engine.** Timezone-aware streak tracking computed from the user's own local day boundaries, a
-daily-goal ring, a week sparkline, and milestone celebrations at 3, 7, 14, 30, and 100 days.
+daily-goal ring, a week sparkline, milestone celebrations at 3, 7, 14, 30, and 100 days, and
+planned days off that do not break the streak.
 
 **Analytics.** Applications over time across selectable ranges, a custom SVG conversion funnel, top
 companies by volume and positive-response rate, and productivity stats including response rate,
-interview rate, best day, and average per week.
+interview rate, best day, average per week, and the typical time spent in each stage.
 
 **Smart job-link parsing.** Paste a posting URL and Momentum extracts company, role, location, and
 salary. Rather than trusting a single source, it runs layered extractors (JSON-LD, microdata, Open
@@ -46,7 +50,8 @@ with dedicated adapters for eight ATS platforms including Greenhouse, Lever, Ash
 SmartRecruiters, and BambooHR.
 
 **Bulk import.** Drag-and-drop Excel and CSV import with column mapping, per-row schema validation,
-and a transactional insert so a partial failure cannot leave half a file committed.
+and batched transactional inserts. Rows already in the tracker are skipped, so the same file can be
+imported again safely, and any row that was not imported is listed with the reason.
 
 **Calendar heatmap.** A 53x7 GitHub-style contribution grid with click-through detail.
 
@@ -71,7 +76,8 @@ responsibility.
 
 **Nine tools** are exposed: `create_application`, `find_applications`, `list_applications`,
 `get_application`, `update_application`, `update_application_status`, `delete_application`,
-`get_search_summary`, and `parse_job_link`.
+`get_search_summary`, and `parse_job_link`. When a job is already in the tracker, `create_application`
+saves nothing and has the agent ask whether to update that entry or add a separate one.
 
 **Authorization is OAuth 2.1**, per user, following the MCP authorization spec. Momentum acts purely
 as an OAuth *resource server*; Supabase's OAuth 2.1 server is the authorization server, providing

@@ -1,9 +1,12 @@
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import {
-  loadDailyCounts,
+  dailyCountsFromRows,
+  dailyCountsQuery,
   loadDailyCountsFromApplications,
 } from "@/lib/application-stats";
+import { dayOffKeys, daysOffQuery } from "@/lib/days-off";
+import { prisma } from "@/lib/prisma";
 import {
   addCalendarDaysToKey,
   isoDateKeyInTimezone,
@@ -14,6 +17,8 @@ export type StreakInfo = {
   current: number;
   longest: number;
   appliedToday: number;
+  dayOffToday: boolean;
+  daysOff: string[];
   dailyCounts: Record<string, number>;
 };
 
@@ -36,67 +41,73 @@ export function milestoneFor(streak: number): StreakMilestone | null {
   return null;
 }
 
+const NO_DAYS_OFF: ReadonlySet<string> = new Set();
+
 /**
- * Walk back day-by-day in the user's timezone from "today" and count consecutive
- * days that contain at least one application. The first gap (a day with zero
- * applications, allowing today itself to be empty) breaks the streak.
+ * Walk back day-by-day from "today" and count the days
+ * that contain at least one application. The first gap (a day with zero
+ * applications, allowing today itself to be empty) breaks the streak. A planned
+ * day off is stepped over: it does not break the streak, and it only counts if
+ * the user applied anyway.
  */
 export function computeCurrentStreak(
   appliedDateKeys: Set<string>,
   todayKey: string,
-  timeZone: string,
+  daysOff: ReadonlySet<string> = NO_DAYS_OFF,
 ): number {
   let streak = 0;
   let cursor = todayKey;
 
   if (!appliedDateKeys.has(cursor)) {
-    cursor = addCalendarDaysToKey(cursor, -1, timeZone);
+    cursor = addCalendarDaysToKey(cursor, -1);
   }
 
-  while (appliedDateKeys.has(cursor)) {
-    streak += 1;
-    cursor = addCalendarDaysToKey(cursor, -1, timeZone);
+  while (appliedDateKeys.has(cursor) || daysOff.has(cursor)) {
+    if (appliedDateKeys.has(cursor)) streak += 1;
+    cursor = addCalendarDaysToKey(cursor, -1);
   }
   return streak;
 }
 
-export function computeLongestStreak(appliedDateKeys: Set<string>): number {
-  if (appliedDateKeys.size === 0) return 0;
-  const sorted = Array.from(appliedDateKeys)
-    .map((k) => new Date(k + "T00:00:00"))
-    .sort((a, b) => a.getTime() - b.getTime());
+export function computeLongestStreak(
+  appliedDateKeys: Set<string>,
+  daysOff: ReadonlySet<string> = NO_DAYS_OFF,
+): number {
+  let longest = 0;
+  let run = 0;
+  let previous: string | null = null;
 
-  let longest = 1;
-  let run = 1;
-  for (let i = 1; i < sorted.length; i++) {
-    const prev = sorted[i - 1]!;
-    const cur = sorted[i]!;
-    const diff = Math.round((cur.getTime() - prev.getTime()) / 86_400_000);
-    if (diff === 1) {
-      run += 1;
-      longest = Math.max(longest, run);
-    } else {
-      run = 1;
-    }
+  for (const key of [...appliedDateKeys].sort()) {
+    let next: string | null = previous && addCalendarDaysToKey(previous, 1);
+    while (next && next < key && daysOff.has(next)) next = addCalendarDaysToKey(next, 1);
+    run = next === key ? run + 1 : 1;
+    longest = Math.max(longest, run);
+    previous = key;
   }
   return longest;
 }
 
-/** Build the daily count map (key = YYYY-MM-DD in the user's timezone). */
+/** What every streak is derived from. Date-independent, so safe to cache. */
+type StreakData = { dailyCounts: Record<string, number>; daysOff: string[] };
 
-async function fetchDailyCounts(userId: string, timeZone: string): Promise<Record<string, number>> {
+async function fetchStreakData(userId: string, timeZone: string): Promise<StreakData> {
   try {
-    return await loadDailyCounts(userId, timeZone);
+    const [counts, daysOff] = await prisma.$transaction([
+      dailyCountsQuery(userId, timeZone),
+      daysOffQuery(userId),
+    ]);
+    return { dailyCounts: dailyCountsFromRows(counts), daysOff: dayOffKeys(daysOff) };
   } catch (error) {
-    console.error("loadDailyCounts SQL failed, falling back", error);
-    return loadDailyCountsFromApplications(userId, timeZone);
+    console.error("Streak query failed, falling back", error);
+    const dailyCounts = await loadDailyCountsFromApplications(userId, timeZone);
+    return { dailyCounts, daysOff: dayOffKeys(await daysOffQuery(userId)) };
   }
 }
 
-function getCachedDailyCounts(userId: string, timeZone: string) {
+function getCachedStreakData(userId: string, timeZone: string) {
   return unstable_cache(
-    () => fetchDailyCounts(userId, timeZone),
-    ["daily-application-counts", userId, timeZone],
+    () => fetchStreakData(userId, timeZone),
+    ["streak-data", userId, timeZone],
     {
       revalidate: STATS_CACHE_SECONDS,
       tags: [applicationStatsTag(userId)],
@@ -124,29 +135,33 @@ export function weekSeriesFromDailyCounts(
 export function streakInfoFromDailyCounts(
   dailyCounts: Record<string, number>,
   timeZone: string,
+  daysOff: string[],
 ): StreakInfo {
+  const off = new Set(daysOff);
   const keys = new Set(Object.keys(dailyCounts));
   const todayKey = isoDateKeyInTimezone(new Date(), timeZone);
 
   return {
-    current: computeCurrentStreak(keys, todayKey, timeZone),
-    longest: computeLongestStreak(keys),
+    current: computeCurrentStreak(keys, todayKey, off),
+    longest: computeLongestStreak(keys, off),
     appliedToday: dailyCounts[todayKey] ?? 0,
+    dayOffToday: off.has(todayKey),
+    daysOff,
     dailyCounts,
   };
 }
 
 async function computeStreaksUncached(userId: string, timezone: string): Promise<StreakInfo> {
   const timeZone = timezone || "UTC";
-  const dailyCounts = await fetchDailyCounts(userId, timeZone);
-  return streakInfoFromDailyCounts(dailyCounts, timeZone);
+  const { dailyCounts, daysOff } = await fetchStreakData(userId, timeZone);
+  return streakInfoFromDailyCounts(dailyCounts, timeZone, daysOff);
 }
 
 export const computeStreaksForUser = cache(
   async (userId: string, timezone: string): Promise<StreakInfo> => {
     const timeZone = timezone || "UTC";
-    const dailyCounts = await getCachedDailyCounts(userId, timeZone);
-    return streakInfoFromDailyCounts(dailyCounts, timeZone);
+    const { dailyCounts, daysOff } = await getCachedStreakData(userId, timeZone);
+    return streakInfoFromDailyCounts(dailyCounts, timeZone, daysOff);
   },
 );
 

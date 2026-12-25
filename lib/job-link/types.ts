@@ -1,3 +1,5 @@
+import type { Listing } from "@/lib/job-link/listing";
+
 export type ParsedJobFields = {
   company?: string;
   role?: string;
@@ -6,6 +8,8 @@ export type ParsedJobFields = {
   recruiter?: string;
   notes?: string;
   hiringOrgUrl?: string;
+  /** The posting as plain text, only when the source marks it as the description. */
+  description?: string;
 };
 
 export type ParseJobSource =
@@ -26,11 +30,14 @@ export type ParseJobSuccess = {
   fields: ParsedJobFields;
   source: ParseJobSource;
   warning?: string;
+  /** Missing when the page could not be read well enough to tell. */
+  listing?: Listing;
 };
 
 export type ParseJobFailure = {
   ok: false;
   error: string;
+  listing?: Listing;
 };
 
 export type ParseJobResult = ParseJobSuccess | ParseJobFailure;

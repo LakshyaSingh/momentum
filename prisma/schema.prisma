@@ -25,6 +25,7 @@ model User {
 
   applications Application[]
   queuedJobs   QueuedJob[]
+  daysOff      DayOff[]
   tags         Tag[]
 
   @@map("users")
@@ -50,6 +51,9 @@ model Application {
   responseReceived Boolean           @default(false)
   interviewStage   String?
   offerStatus      String?
+  /// Plain text of the posting, kept because postings disappear. Large, so
+  /// lib/prisma.ts omits it from every read that does not ask for it.
+  jobDescription   String?
 
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
@@ -81,12 +85,34 @@ model QueuedJob {
   jobLink       String
   salary        String?
   notes         String?
+  /// Carried over to the Application when the job is applied to.
+  jobDescription String?
+
+  /// When we first saw that the posting had closed. Null means open or unknown.
+  closedAt      DateTime?
+  /// Last time the posting was checked, so opening the queue re-reads it at
+  /// most once a day.
+  linkCheckedAt DateTime?
 
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   @@index([userId, createdAt])
   @@map("queued_jobs")
+}
+
+/// A planned break. Days inside the range (inclusive) neither add to the streak
+/// nor break it. Calendar days, not instants: they mean the user's own days.
+model DayOff {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+  createdAt DateTime @default(now())
+
+  @@index([userId, startDate])
+  @@map("days_off")
 }
 
 /// Each row is a status transition; powers the funnel and history timeline.

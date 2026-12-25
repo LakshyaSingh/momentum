@@ -8,6 +8,9 @@ import { requireUser } from "@/lib/auth";
 import { isSupabaseAdminConfigured, isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { csvCell } from "@/lib/csv";
+import { isoDateKeyInTimezone } from "@/lib/utils";
+import { safeTimezone } from "@/lib/application-stats";
 import { DEFAULT_TIMEZONE, isValidIanaTimezone } from "@/lib/timezone";
 
 const PreferencesSchema = z.object({
@@ -69,6 +72,8 @@ export async function exportApplicationsCsv(): Promise<string> {
     orderBy: { applicationDate: "desc" },
   });
 
+  const timeZone = safeTimezone(user.timezone);
+  const dayKey = (date: Date) => isoDateKeyInTimezone(date, timeZone);
   const headers = [
     "Company", "Role", "Location", "Job Link", "Applied", "Status",
     "Salary", "Recruiter", "Referral", "Follow-up", "Response received",
@@ -76,9 +81,9 @@ export async function exportApplicationsCsv(): Promise<string> {
   ];
   const rows = apps.map((a) => [
     a.company, a.role, a.location ?? "", a.jobLink ?? "",
-    a.applicationDate.toISOString().slice(0, 10),
+    dayKey(a.applicationDate),
     a.status, a.salary ?? "", a.recruiter ?? "", a.referral ?? "",
-    a.followUpDate ? a.followUpDate.toISOString().slice(0, 10) : "",
+    a.followUpDate ? dayKey(a.followUpDate) : "",
     a.responseReceived ? "Yes" : "No",
     a.interviewStage ?? "", a.offerStatus ?? "",
     (a.notes ?? "").replace(/\r?\n/g, " "),
@@ -87,13 +92,6 @@ export async function exportApplicationsCsv(): Promise<string> {
   return [headers, ...rows]
     .map((r) => r.map(csvCell).join(","))
     .join("\r\n");
-}
-
-function csvCell(value: string) {
-  if (value.includes(",") || value.includes("\"") || value.includes("\n")) {
-    return `"${value.replace(/"/g, "\"\"")}"`;
-  }
-  return value;
 }
 
 export async function deleteAllApplications(): Promise<{ ok: true; count: number }> {

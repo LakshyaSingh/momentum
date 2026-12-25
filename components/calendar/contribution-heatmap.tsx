@@ -15,6 +15,8 @@ const WEEKDAY_GUTTER = 30;
 interface ContributionHeatmapProps {
   /** Sorted asc by applicationDate */
   applications: HeatmapApplication[];
+  /** Planned breaks, as YYYY-MM-DD keys. */
+  daysOff: string[];
   weeks?: number;
 }
 
@@ -23,6 +25,7 @@ type HeatmapCell = {
   key: string;
   count: number;
   apps: HeatmapApplication[];
+  dayOff: boolean;
 };
 
 function intensity(count: number) {
@@ -42,6 +45,7 @@ function dayLabel(cell: HeatmapCell) {
     day: "numeric",
     year: "numeric",
   });
+  if (cell.dayOff && cell.count === 0) return `${date}: day off`;
   return `${date}: ${cell.count} application${cell.count === 1 ? "" : "s"}`;
 }
 
@@ -53,7 +57,10 @@ const INTENSITY_CLASSES = [
   "bg-foreground/85",
 ];
 
-export function ContributionHeatmap({ applications, weeks = 53 }: ContributionHeatmapProps) {
+/** An outline: nothing was logged, and nothing was meant to be. */
+const DAY_OFF_CLASS = "ring-1 ring-inset ring-foreground/25";
+
+export function ContributionHeatmap({ applications, daysOff, weeks = 53 }: ContributionHeatmapProps) {
   const [selected, setSelected] = useState<HeatmapCell | null>(null);
   /**
    * The one day that takes Tab focus (roving tabindex). The grid is a single
@@ -81,6 +88,7 @@ export function ContributionHeatmap({ applications, weeks = 53 }: ContributionHe
     const dayOffset = (start.getDay() + 6) % 7;
     start.setDate(start.getDate() - dayOffset - (weeks - 1) * 7);
 
+    const off = new Set(daysOff);
     const grid: HeatmapCell[][] = [];
     for (let w = 0; w < weeks; w++) {
       const col: HeatmapCell[] = [];
@@ -88,17 +96,17 @@ export function ContributionHeatmap({ applications, weeks = 53 }: ContributionHe
         const date = new Date(start);
         date.setDate(date.getDate() + w * 7 + d);
         if (date > today) {
-          col.push({ date, key: "future", count: -1, apps: [] });
+          col.push({ date, key: "future", count: -1, apps: [], dayOff: false });
         } else {
           const key = isoDateKey(date);
           const apps = byDay.get(key) ?? [];
-          col.push({ date, key, count: apps.length, apps });
+          col.push({ date, key, count: apps.length, apps, dayOff: off.has(key) });
         }
       }
       grid.push(col);
     }
     return grid;
-  }, [byDay, weeks]);
+  }, [byDay, daysOff, weeks]);
 
   const monthLabels = useMemo(() => {
     const labels: { weekIndex: number; label: string }[] = [];
@@ -174,7 +182,12 @@ export function ContributionHeatmap({ applications, weeks = 53 }: ContributionHe
             </span>
           </p>
         </div>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {daysOff.length > 0 && (
+            <span className="mr-3 inline-flex items-center gap-2">
+              <span className={`size-3 rounded-sm ${DAY_OFF_CLASS}`} /> Day off
+            </span>
+          )}
           Less
           {INTENSITY_CLASSES.map((cls, index) => (
             <span key={index} className={`size-3 rounded-sm ${cls}`} />
@@ -251,7 +264,10 @@ export function ContributionHeatmap({ applications, weeks = 53 }: ContributionHe
                       const isSelected = selected?.key === cell.key;
                       const isActive =
                         activePos.week === weekIndex && activePos.day === dayIndex;
-                      const cls = INTENSITY_CLASSES[intensity(cell.count)];
+                      const cls =
+                        cell.dayOff && cell.count === 0
+                          ? DAY_OFF_CLASS
+                          : INTENSITY_CLASSES[intensity(cell.count)];
 
                       return (
                         <span key={weekIndex} role="gridcell" className="flex">

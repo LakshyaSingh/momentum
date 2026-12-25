@@ -1,6 +1,6 @@
 import type { ApplicationRow } from "@/components/applications/data-table";
 import { responseReceivedForStatus } from "@/lib/response-received";
-import type { ApplicationInput } from "@/lib/validators";
+import type { ApplicationInput, ApplicationPatch } from "@/lib/validators";
 
 export function applicationRowToFormDefaults(row: ApplicationRow): Partial<ApplicationInput> {
   return {
@@ -21,8 +21,9 @@ export function applicationRowToFormDefaults(row: ApplicationRow): Partial<Appli
   };
 }
 
+/** `undefined` leaves the row's value alone; null (an emptied field) clears it. */
 export function applicationInputToRowPatch(
-  values: Partial<ApplicationInput>,
+  values: ApplicationPatch,
 ): Partial<ApplicationRow> {
   return {
     ...(values.company !== undefined ? { company: values.company } : {}),

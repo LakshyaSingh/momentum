@@ -82,6 +82,7 @@ async function DashboardBody({
           goal={user.dailyGoal}
           currentStreak={streaks.current}
           longestStreak={streaks.longest}
+          resting={streaks.dayOffToday && streaks.appliedToday === 0}
           totalAll={totalAll}
           weekTotal={weekTotal}
           days={days}
@@ -102,6 +103,7 @@ async function DashboardBody({
             current={streaks.current}
             longest={streaks.longest}
             appliedToday={streaks.appliedToday}
+            dayOffToday={streaks.dayOffToday}
           />
           <StatTile label="All time" value={totalAll} />
         </div>

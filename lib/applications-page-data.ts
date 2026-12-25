@@ -1,5 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { prisma, type Db } from "@/lib/prisma";
 import {
   applicationsOrderBy,
   buildApplicationsWhere,
@@ -23,7 +22,7 @@ const MAX_REQUESTED_PAGE = 100_000;
 export async function loadApplicationsPage(
   userId: string,
   query: ApplicationsQuery,
-  db: PrismaClient = prisma,
+  db: Db = prisma,
 ) {
   const where = buildApplicationsWhere(userId, query);
   const isFiltered = Boolean(query.search || query.statuses.length);

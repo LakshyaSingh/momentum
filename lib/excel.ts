@@ -1,4 +1,5 @@
 import { ApplicationStatus } from "@prisma/client";
+import { stripFormulaGuard } from "@/lib/csv";
 
 export const SCHEMA_FIELDS = [
   "company",
@@ -352,7 +353,8 @@ export function normalizeRow(
 
   for (const [header, field] of Object.entries(mapping)) {
     if (field === "_skip") continue;
-    const value = raw[header];
+    const cell = raw[header];
+    const value = typeof cell === "string" ? stripFormulaGuard(cell) : cell;
     switch (field) {
       case "company":
         out.company = String(value ?? "").trim();

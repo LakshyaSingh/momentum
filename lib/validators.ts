@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ApplicationStatus } from "@prisma/client";
 import { isAtsVendorDomain, isValidCompanyDomain, normalizeCompanyDomain } from "@/lib/company-logo";
+import { DATE_KEY } from "@/lib/utils";
 
 // Each optional field ends in `.optional()` again after its transform: in zod 4
 // a transform's output is a required key, so without it every blank field
@@ -20,6 +21,31 @@ const optionalUrl = z
   .transform((v) => (v && v.length > 0 ? v : undefined))
   .refine((v) => !v || /^https?:\/\//i.test(v), { message: "Must start with http(s)://" })
   .optional();
+
+/**
+ * The same fields on an update. There, "missing" and "emptied" mean different
+ * things: a missing key leaves the stored value alone, while "" or null clears
+ * it. `optionalString` turns "" into undefined, which made an emptied field
+ * look untouched and silently kept the old value.
+ */
+const clearableString = (max = 500) =>
+  z
+    .string()
+    .max(max)
+    .nullable()
+    .transform((v) => (v && v.trim().length > 0 ? v : null))
+    .optional();
+
+const clearableUrl = z
+  .string()
+  .max(2048)
+  .nullable()
+  .transform((v) => (v && v.trim().length > 0 ? v : null))
+  .refine((v) => !v || /^https?:\/\//i.test(v), { message: "Must start with http(s)://" })
+  .optional();
+
+/** Long enough for any real posting; a bound so one page cannot fill the row. */
+export const JOB_DESCRIPTION_MAX = 20_000;
 
 /** A job-board URL with a path — a posting link, not a company's domain. */
 function isJobBoardLink(value: string): boolean {
@@ -66,6 +92,7 @@ export const ApplicationSchema = z.object({
   followUpDate: z.coerce.date().nullable().optional(),
   interviewStage: optionalString(120),
   offerStatus: optionalString(120),
+  jobDescription: optionalString(JOB_DESCRIPTION_MAX),
 });
 
 export type ApplicationInput = z.infer<typeof ApplicationSchema>;
@@ -76,7 +103,24 @@ export type ApplicationInput = z.infer<typeof ApplicationSchema>;
 export const ApplicationUpdateSchema = ApplicationSchema.partial().extend({
   id: z.string().min(1),
   status: z.nativeEnum(ApplicationStatus).optional(),
+  /** The day a status change happened, when it was not today. */
+  statusDate: z.string().regex(DATE_KEY, "Pick a date").optional(),
+  location: clearableString(120),
+  jobLink: clearableUrl,
+  salary: clearableString(80),
+  recruiter: clearableString(120),
+  referral: clearableString(160),
+  notes: clearableString(2000),
+  interviewStage: clearableString(120),
+  offerStatus: clearableString(120),
+  jobDescription: clearableString(JOB_DESCRIPTION_MAX),
 });
+
+export type ApplicationUpdate = z.infer<typeof ApplicationUpdateSchema>;
+
+/** The edit form's values: an update without the id, so emptied fields clear. */
+export const ApplicationEditSchema = ApplicationUpdateSchema.omit({ id: true });
+export type ApplicationPatch = z.infer<typeof ApplicationEditSchema>;
 
 /**
  * A job saved to the queue but not yet applied to.
@@ -100,12 +144,18 @@ export const QueuedJobSchema = z.object({
   location: optionalString(120),
   salary: optionalString(80),
   notes: optionalString(2000),
+  jobDescription: optionalString(JOB_DESCRIPTION_MAX),
 });
 
 export type QueuedJobInput = z.infer<typeof QueuedJobSchema>;
 
 export const QueuedJobUpdateSchema = QueuedJobSchema.partial().extend({
   id: z.string().min(1),
+  location: clearableString(120),
+  salary: clearableString(80),
+  notes: clearableString(2000),
+  /** What the page read said about the posting; missing when it could not tell. */
+  listing: z.enum(["open", "closed"]).optional(),
 });
 export type QueuedJobUpdate = z.infer<typeof QueuedJobUpdateSchema>;
 

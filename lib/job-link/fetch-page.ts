@@ -1,5 +1,5 @@
 import { JobParseError } from "@/lib/job-link/internal";
-import { assertSafeJobUrl } from "@/lib/job-link/is-safe-url";
+import { safeFetch } from "@/lib/job-link/safe-fetch";
 
 const FETCH_TIMEOUT_MS = 12_000;
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -15,16 +15,6 @@ const CAPTCHA_MARKERS = [
   "perimeterx",
   "are you human",
   "verify you are a human",
-];
-
-const EXPIRED_MARKERS = [
-  "this job is no longer accepting applications",
-  "this position is no longer available",
-  "the job you are looking for is no longer",
-  "this posting has been closed",
-  "this posting is no longer available",
-  "job posting has expired",
-  "this requisition is closed",
 ];
 
 function statusToError(status: number): JobParseError {
@@ -56,14 +46,12 @@ function statusToError(status: number): JobParseError {
 }
 
 export async function fetchJobPageHtml(url: string): Promise<string> {
-  const parsed = assertSafeJobUrl(url);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
   try {
-    const response = await fetch(parsed.toString(), {
+    const response = await safeFetch(url, {
       signal: controller.signal,
-      redirect: "follow",
       headers: {
         // Mimic a real Chrome top-level navigation as closely as a plain fetch
         // allows. This slips past the *weakest* bot heuristics (UA/header
@@ -143,9 +131,6 @@ export async function fetchJobPageHtml(url: string): Promise<string> {
         "That site is showing a bot challenge instead of the posting.",
       );
     }
-    if (looksExpired(html)) {
-      throw new JobParseError("expired", "That job posting is no longer available.");
-    }
 
     return html;
   } catch (error) {
@@ -166,12 +151,6 @@ function looksLikeCaptcha(html: string): boolean {
   if (html.length > 200_000) return false; // captcha pages are tiny
   const lower = html.toLowerCase();
   return CAPTCHA_MARKERS.some((marker) => lower.includes(marker));
-}
-
-function looksExpired(html: string): boolean {
-  // Only check a slice — full body match is too slow on multi-MB HTML.
-  const slice = html.slice(0, 12_000).toLowerCase();
-  return EXPIRED_MARKERS.some((marker) => slice.includes(marker));
 }
 
 function concatUint8(chunks: Uint8Array[]): Uint8Array {

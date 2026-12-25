@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
+import { History } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -10,7 +12,7 @@ import {
 } from "@/components/ui/sheet";
 import { ApplicationForm } from "./application-form";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
-import type { ApplicationInput } from "@/lib/validators";
+import type { ApplicationInput, ApplicationPatch } from "@/lib/validators";
 
 interface ApplicationSheetProps {
   open: boolean;
@@ -18,7 +20,7 @@ interface ApplicationSheetProps {
   mode:
     | { kind: "create"; defaults?: Partial<ApplicationInput> }
     | { kind: "edit"; id: string; defaults: Partial<ApplicationInput> };
-  onSaved?: (patch: Partial<ApplicationInput>) => void;
+  onSaved?: (patch: ApplicationPatch) => void;
   onCreated?: (id: string) => void;
 }
 
@@ -73,6 +75,14 @@ export function ApplicationSheet({
           </SheetDescription>
         </SheetHeader>
         <div className="mt-6">
+          {mode.kind === "edit" && (
+            <Link
+              href={`/applications/${mode.id}`}
+              className="mb-5 inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground sm:min-h-0"
+            >
+              <History className="size-4" /> Timeline and job description
+            </Link>
+          )}
           <ApplicationForm
             mode={formMode}
             autoFocusJobLink={isDesktop}
