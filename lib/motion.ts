@@ -26,3 +26,11 @@ export const DURATION_STANDARD = 0.3;
  */
 export const DURATION_REVEAL = 1.1;
 export const DURATION_UPDATE = DURATION_STANDARD;
+
+/**
+ * Springs. Apple's defaults: critically damped (no overshoot) for anything a
+ * tap or click moves, a little bounce only when a drag release carried
+ * momentum into the motion. A spring has no fixed duration; `duration` here is
+ * Motion's perceptual setting, which maps to Apple's "response".
+ */
+export const SPRING = { type: "spring", bounce: 0, duration: 0.35 } as const;

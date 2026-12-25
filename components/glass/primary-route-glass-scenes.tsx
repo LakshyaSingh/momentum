@@ -74,6 +74,26 @@ function ScenePrimaryAction() {
   );
 }
 
+/** Mirrors `SegmentedControl`: a quiet track with a raised thumb. */
+function SceneSegments({ options, active }: { options: string[]; active: string }) {
+  return (
+    <div className="inline-flex rounded-full bg-foreground/[0.06] p-1 dark:bg-white/[0.07]">
+      {options.map((label) => (
+        <span
+          key={label}
+          className={
+            label === active
+              ? "relative inline-flex items-center justify-center rounded-full bg-background px-4 py-1.5 text-sm font-semibold text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.04)] dark:bg-white/[0.14]"
+              : "relative inline-flex items-center justify-center rounded-full px-4 py-1.5 text-sm font-medium text-muted-foreground"
+          }
+        >
+          {label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /**
  * Inert copy of the tab strip.
  *
@@ -95,20 +115,10 @@ function SceneTabStrip({
   ];
 
   return (
-    <div className="inline-flex glass-nav p-1">
-      {options.map((opt) => (
-        <span
-          key={opt.value}
-          className={
-            opt.value === tab
-              ? "relative inline-flex items-center justify-center rounded-full bg-foreground px-4 py-1.5 text-sm font-medium tracking-tight text-background"
-              : "relative inline-flex items-center justify-center rounded-full px-4 py-1.5 text-sm font-medium tracking-tight text-muted-foreground"
-          }
-        >
-          {opt.label}
-        </span>
-      ))}
-    </div>
+    <SceneSegments
+      options={options.map((opt) => opt.label)}
+      active={options.find((opt) => opt.value === tab)!.label}
+    />
   );
 }
 
@@ -380,13 +390,7 @@ export function AnalyticsGlassScene({
 
         <div className="space-y-6">
           <div className="flex justify-end">
-            <div className="inline-flex rounded-full border border-border bg-background/40 p-1 text-xs text-muted-foreground">
-              {["7d", "30d", "6mo", "1yr", "All"].map((range) => (
-                <span key={range} className={`rounded-full px-3 py-1.5 ${range === "30d" ? "bg-foreground/10 text-foreground" : ""}`}>
-                  {range}
-                </span>
-              ))}
-            </div>
+            <SceneSegments options={["7d", "30d", "6mo", "1yr", "All"]} active="30d" />
           </div>
 
           <SceneCard className="overflow-hidden p-6">

@@ -561,15 +561,19 @@ export function QueueView({ serverRows, active, onCountChange }: QueueViewProps)
           if (!open) setDetailsFor(null);
         }}
       >
-        <SheetContent side="right">
-          <SheetHeader>
-            <SheetTitle>Add details</SheetTitle>
-            <SheetDescription>
-              We couldn&rsquo;t read this posting. Fill in what&rsquo;s missing and keep
-              it queued, or mark it applied now.
-            </SheetDescription>
-          </SheetHeader>
-          <div className="mt-6">
+        <SheetContent
+          side="right"
+          header={
+            <SheetHeader>
+              <SheetTitle>Add details</SheetTitle>
+              <SheetDescription>
+                We couldn&rsquo;t read this posting. Fill in what&rsquo;s missing and keep
+                it queued, or mark it applied now.
+              </SheetDescription>
+            </SheetHeader>
+          }
+        >
+          <div className="pt-2">
             {detailsFor && (
               <QueuedJobForm
                 row={detailsFor}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import Link from "next/link";
 import { History } from "lucide-react";
 import {
@@ -10,6 +10,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
 import { ApplicationForm } from "./application-form";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import type { ApplicationInput, ApplicationPatch } from "@/lib/validators";
@@ -41,10 +42,46 @@ export function ApplicationSheet({
     mode.kind === "create" && failed
       ? { kind: "create" as const, defaults: { ...mode.defaults, ...failed.values } }
       : mode;
+  const formId = useId();
+  const isCreate = mode.kind === "create";
   const handleOpenChange = (next: boolean) => {
     if (!next) setFailed(null);
     onOpenChange(next);
   };
+
+  const title = isCreate ? "New application" : "Edit application";
+  const description = isCreate ? "Log it now. Momentum compounds." : "Make it match reality.";
+
+  /*
+   * Phones get the iOS sheet header: Cancel, title, Save, pinned above the
+   * form, so committing never means scrolling to the bottom of a long form.
+   * Desktop keeps the title block and the buttons under the form.
+   */
+  const header = isDesktop ? (
+    <SheetHeader>
+      <SheetTitle>{title}</SheetTitle>
+      <SheetDescription>{description}</SheetDescription>
+    </SheetHeader>
+  ) : (
+    <SheetHeader className="space-y-0">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="-ml-3 h-11 justify-self-start px-3 text-sm"
+          onClick={() => handleOpenChange(false)}
+        >
+          Cancel
+        </Button>
+        <SheetTitle className="text-base">{title}</SheetTitle>
+        <Button type="submit" form={formId} size="sm" className="h-9 justify-self-end px-4 text-sm">
+          {isCreate ? "Add" : "Save"}
+        </Button>
+      </div>
+      <SheetDescription className="sr-only">{description}</SheetDescription>
+    </SheetHeader>
+  );
 
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
@@ -52,6 +89,8 @@ export function ApplicationSheet({
         ref={contentRef}
         side={side}
         tabIndex={-1}
+        header={header}
+        showClose={isDesktop}
         onOpenAutoFocus={
           isDesktop
             ? undefined
@@ -66,15 +105,7 @@ export function ApplicationSheet({
             : undefined
         }
       >
-        <SheetHeader>
-          <SheetTitle>{mode.kind === "create" ? "New application" : "Edit application"}</SheetTitle>
-          <SheetDescription>
-            {mode.kind === "create"
-              ? "Log it now. Momentum compounds."
-              : "Make it match reality."}
-          </SheetDescription>
-        </SheetHeader>
-        <div className="mt-6">
+        <div className="pt-2">
           {mode.kind === "edit" && (
             <Link
               href={`/applications/${mode.id}`}
@@ -84,8 +115,10 @@ export function ApplicationSheet({
             </Link>
           )}
           <ApplicationForm
+            id={formId}
             mode={formMode}
             autoFocusJobLink={isDesktop}
+            hideActionsOnPhone
             onDone={() => handleOpenChange(false)}
             onSaved={onSaved}
             onCreated={(id) => {

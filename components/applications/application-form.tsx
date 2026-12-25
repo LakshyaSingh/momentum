@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useId, useRef, useState } from "react";
+import { ChevronRight, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useForm, Controller, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -52,16 +53,22 @@ type Mode =
   | { kind: "edit"; id: string; defaults: Partial<ApplicationInput> };
 
 export function ApplicationForm({
+  id,
   mode,
   autoFocusJobLink = true,
+  hideActionsOnPhone = false,
   onDone,
   onSaved,
   onCreated,
   onCreateFailed,
   initialError,
 }: {
+  /** Lets a submit button outside the form (the phone sheet header) submit it. */
+  id?: string;
   mode: Mode;
   autoFocusJobLink?: boolean;
+  /** The phone sheet shows Cancel and Save in its pinned header instead. */
+  hideActionsOnPhone?: boolean;
   onDone?: () => void;
   /** Edit only — receives the validated values after a successful update. */
   onSaved?: (patch: ApplicationPatch) => void;
@@ -124,7 +131,22 @@ export function ApplicationForm({
     },
   });
 
+  /*
+   * Logging is the habit, so a create shows the five fields that define an
+   * application and keeps the rest one level deeper. The disclosure opens by
+   * itself when those fields already hold something: a pasted link filled
+   * them, a failed create came back with them, or validation flagged one.
+   */
   const isCreate = mode.kind === "create";
+  const hasDetailDefaults = DETAIL_FIELDS.some((key) => {
+    const value = defaultValues[key];
+    return value !== undefined && value !== null && value !== "";
+  });
+  const [detailsOpen, setDetailsOpen] = useState(!isCreate || hasDetailDefaults);
+  const detailError = Boolean(errors.notes || errors.jobDescription);
+  const showDetails = detailsOpen || detailError;
+  const followUpValue = watch("followUpDate");
+  const detailsId = useId();
   const jobDescriptionId = useId();
 
   // Changing the status asks when it happened: news is often logged late.
@@ -147,6 +169,7 @@ export function ApplicationForm({
     ],
     isCreate,
   );
+  const [followUpShown, setFollowUpShown] = useState(Boolean(defaultValues.followUpDate));
 
   function onSubmit(values: ApplicationInput) {
     if (submitted.current) return;
@@ -306,9 +329,11 @@ export function ApplicationForm({
         shouldValidate: key === "role" || key === "company",
       });
     }
-
     if (fields.description || isCreate) {
       setValue("jobDescription", fields.description ?? "", { shouldDirty: true });
+    }
+    if (fields.salary || fields.recruiter || fields.notes) {
+      setDetailsOpen(true);
     }
 
     const companyDomain = resolveCompanyDomainCandidates({
@@ -323,198 +348,328 @@ export function ApplicationForm({
     });
   }
 
-  return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-        <Field label="Job link" error={errors.jobLink?.message} className="sm:col-span-2">
-          <Controller
-            control={control}
-            name="jobLink"
-            render={({ field }) => (
-              <JobLinkField
-                autoFocus={mode.kind === "create" && autoFocusJobLink}
-                value={field.value ?? ""}
-                onChange={field.onChange}
-                onBlur={field.onBlur}
-                onParsed={applyParsedFields}
-              />
-            )}
+  const jobLinkField = (
+    <Field label="Job link" error={errors.jobLink?.message} className="sm:col-span-2">
+      <Controller
+        control={control}
+        name="jobLink"
+        render={({ field }) => (
+          <JobLinkField
+            autoFocus={isCreate && autoFocusJobLink}
+            value={field.value ?? ""}
+            onChange={field.onChange}
+            onBlur={field.onBlur}
+            onParsed={applyParsedFields}
           />
-        </Field>
-        <Field label="Role" error={errors.role?.message}>
-          <Controller
-            control={control}
-            name="role"
-            render={({ field }) => (
-              <AutocompleteInput
-                placeholder="Senior Software Engineer"
-                value={field.value ?? ""}
-                onChange={field.onChange}
-                onBlur={field.onBlur}
-                suggestions={roles}
-              />
-            )}
+        )}
+      />
+    </Field>
+  );
+  const roleField = (
+    <Field label="Role" error={errors.role?.message}>
+      <Controller
+        control={control}
+        name="role"
+        render={({ field }) => (
+          <AutocompleteInput
+            placeholder="Senior Software Engineer"
+            value={field.value ?? ""}
+            onChange={field.onChange}
+            onBlur={field.onBlur}
+            suggestions={roles}
           />
-        </Field>
-        <Field label="Company" error={errors.company?.message}>
-          <Controller
-            control={control}
-            name="company"
-            render={({ field }) => (
-              <AutocompleteInput
-                placeholder="Apple"
-                value={field.value ?? ""}
-                onChange={field.onChange}
-                onBlur={field.onBlur}
-                suggestions={companies}
-              />
-            )}
+        )}
+      />
+    </Field>
+  );
+  const companyField = (
+    <Field label="Company" error={errors.company?.message}>
+      <Controller
+        control={control}
+        name="company"
+        render={({ field }) => (
+          <AutocompleteInput
+            placeholder="Apple"
+            value={field.value ?? ""}
+            onChange={field.onChange}
+            onBlur={field.onBlur}
+            suggestions={companies}
           />
-        </Field>
-        <Field label="Company domain" error={errors.companyDomain?.message}>
-          <Controller
-            control={control}
-            name="companyDomain"
-            render={({ field }) => (
-              <Input
-                placeholder="company.com"
-                value={field.value ?? ""}
-                onChange={field.onChange}
-                onBlur={() => {
-                  const normalized = normalizeCompanyDomain(field.value ?? "");
-                  if (normalized !== field.value) field.onChange(normalized);
-                  field.onBlur();
-                }}
-              />
-            )}
+        )}
+      />
+    </Field>
+  );
+  const domainField = (
+    <Field label="Company domain" error={errors.companyDomain?.message}>
+      <Controller
+        control={control}
+        name="companyDomain"
+        render={({ field }) => (
+          <Input
+            placeholder="company.com"
+            value={field.value ?? ""}
+            onChange={field.onChange}
+            onBlur={() => {
+              const normalized = normalizeCompanyDomain(field.value ?? "");
+              if (normalized !== field.value) field.onChange(normalized);
+              field.onBlur();
+            }}
           />
-        </Field>
-        <Field label="Location" error={errors.location?.message}>
-          <Controller
-            control={control}
-            name="location"
-            render={({ field }) => (
-              <AutocompleteInput
-                placeholder="San Francisco, CA · Remote"
-                value={field.value ?? ""}
-                onChange={field.onChange}
-                onBlur={field.onBlur}
-                suggestions={locations}
-              />
-            )}
+        )}
+      />
+    </Field>
+  );
+  const locationField = (
+    <Field label="Location" error={errors.location?.message}>
+      <Controller
+        control={control}
+        name="location"
+        render={({ field }) => (
+          <AutocompleteInput
+            placeholder="San Francisco, CA · Remote"
+            value={field.value ?? ""}
+            onChange={field.onChange}
+            onBlur={field.onBlur}
+            suggestions={locations}
           />
-        </Field>
-        <Field label="Date applied" error={errors.applicationDate?.message}>
-          <Controller
-            control={control}
-            name="applicationDate"
-            render={({ field }) => (
-              <Input
-                type="date"
-                value={field.value ? isoDateKey(new Date(field.value)) : ""}
-                onChange={(e) => field.onChange(dateFromInputValue(e.target.value))}
-              />
-            )}
+        )}
+      />
+    </Field>
+  );
+  const dateField = (
+    <Field label="Date applied" error={errors.applicationDate?.message}>
+      <Controller
+        control={control}
+        name="applicationDate"
+        render={({ field }) => (
+          <Input
+            type="date"
+            value={field.value ? isoDateKey(new Date(field.value)) : ""}
+            onChange={(e) => field.onChange(dateFromInputValue(e.target.value))}
           />
-        </Field>
-
-        <Field label="Status" error={errors.status?.message}>
-          <Controller
-            control={control}
-            name="status"
-            render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {STATUS_ORDER.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {STATUS_LABELS[s]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-        </Field>
-        {statusMoved && (
-          <Field label="When did that happen?">
+        )}
+      />
+    </Field>
+  );
+  const statusField = (
+    <Field label="Status" error={errors.status?.message}>
+      <Controller
+        control={control}
+        name="status"
+        render={({ field }) => (
+          <Select value={field.value} onValueChange={field.onChange}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {STATUS_ORDER.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {STATUS_LABELS[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      />
+    </Field>
+  );
+  const statusDateField = statusMoved && (
+    <Field label="When did that happen?">
+      <Input
+        type="date"
+        aria-label="Date of the status change"
+        max={today}
+        value={statusDate}
+        onChange={(e) => setStatusDate(e.target.value)}
+      />
+    </Field>
+  );
+  const salaryField = (
+    <Field label="Salary range">
+      <Input placeholder="$160k–$200k" {...register("salary")} />
+    </Field>
+  );
+  const recruiterField = (
+    <Field label="Recruiter">
+      <Input placeholder="Alex Kim" {...register("recruiter")} />
+    </Field>
+  );
+  const referralField = (
+    <Field label="Referral">
+      <Input placeholder="Internal referral, friend on team" {...register("referral")} />
+    </Field>
+  );
+  // An empty native date input reads "mm/dd/yyyy"; offer the action instead.
+  const followUpField = (
+    <Field label="Follow-up date">
+      {followUpShown || followUpValue ? (
+        <Controller
+          control={control}
+          name="followUpDate"
+          render={({ field }) => (
             <Input
               type="date"
-              aria-label="Date of the status change"
-              max={today}
-              value={statusDate}
-              onChange={(e) => setStatusDate(e.target.value)}
+              value={field.value ? isoDateKey(new Date(field.value)) : ""}
+              onChange={(e) => field.onChange(e.target.value ? dateFromInputValue(e.target.value) : null)}
             />
-          </Field>
-        )}
-        <Field label="Salary range">
-          <Input placeholder="$160k–$200k" {...register("salary")} />
-        </Field>
-        <Field label="Recruiter">
-          <Input placeholder="Alex Kim" {...register("recruiter")} />
-        </Field>
-
-        <Field label="Referral">
-          <Input placeholder="Internal referral, friend on team" {...register("referral")} />
-        </Field>
-        <Field label="Follow-up date">
-          <Controller
-            control={control}
-            name="followUpDate"
-            render={({ field }) => (
-              <Input
-                type="date"
-                value={field.value ? isoDateKey(new Date(field.value)) : ""}
-                onChange={(e) => field.onChange(e.target.value ? dateFromInputValue(e.target.value) : null)}
-              />
-            )}
-          />
-        </Field>
-
-        <Field label="Interview stage">
-          <Input placeholder="Onsite · System design" {...register("interviewStage")} />
-        </Field>
-        <Field label="Offer status">
-          <Input placeholder="Pending decision" {...register("offerStatus")} />
-        </Field>
-      </div>
-
-      <Field label="Notes" error={errors.notes?.message}>
-        <Textarea rows={4} placeholder="What stood out? Who did you meet? Next step?" {...register("notes")} />
-      </Field>
-
-      {isCreate && (
-        <div className="space-y-1.5">
-          <Label htmlFor={jobDescriptionId}>Job description</Label>
-          <Textarea
-            id={jobDescriptionId}
-            rows={4}
-            placeholder="Filled from the link when the site shares it, or paste it here."
-            {...register("jobDescription")}
-          />
-          {errors.jobDescription?.message && (
-            <p className="text-xs text-danger">{errors.jobDescription.message}</p>
           )}
-        </div>
+        />
+      ) : (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 w-full justify-start rounded-xl px-4 font-normal text-muted-foreground"
+          onClick={() => setFollowUpShown(true)}
+        >
+          <Plus />
+          Add follow-up date
+        </Button>
       )}
+    </Field>
+  );
+  const interviewField = (
+    <Field label="Interview stage">
+      <Input placeholder="Onsite · System design" {...register("interviewStage")} />
+    </Field>
+  );
+  const offerField = (
+    <Field label="Offer status">
+      <Input placeholder="Pending decision" {...register("offerStatus")} />
+    </Field>
+  );
+  const notesField = (
+    <Field label="Notes" error={errors.notes?.message}>
+      <Textarea rows={4} placeholder="What stood out? Who did you meet? Next step?" {...register("notes")} />
+    </Field>
+  );
 
-      {match && <MatchNotice match={match} />}
+  return (
+    <form id={id} onSubmit={handleSubmit(onSubmit)} className="space-y-7">
+      {isCreate ? (
+        <>
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            {jobLinkField}
+            {roleField}
+            {companyField}
+            {locationField}
+            {domainField}
+            {statusField}
+            {dateField}
+          </div>
+
+          {match && <MatchNotice match={match} />}
+
+          <div>
+            <button
+              type="button"
+              aria-expanded={showDetails}
+              aria-controls={detailsId}
+              onClick={() => setDetailsOpen((open) => !open)}
+              className="-mx-2 inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            >
+              <ChevronRight
+                className={cn("size-4 transition-transform duration-200", showDetails && "rotate-90")}
+              />
+              More details
+            </button>
+            <div id={detailsId} hidden={!showDetails} className="mt-3 space-y-5">
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                {salaryField}
+                {recruiterField}
+                {referralField}
+                {followUpField}
+                {interviewField}
+                {offerField}
+              </div>
+              {notesField}
+              <div className="space-y-1.5">
+                <Label htmlFor={jobDescriptionId}>Job description</Label>
+                <Textarea
+                  id={jobDescriptionId}
+                  rows={4}
+                  placeholder="Filled from the link when the site shares it, or paste it here."
+                  {...register("jobDescription")}
+                />
+                {errors.jobDescription?.message && (
+                  <p className="text-xs text-danger">{errors.jobDescription.message}</p>
+                )}
+              </div>
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <FormSection title="Role">
+            {jobLinkField}
+            {roleField}
+            {companyField}
+            {locationField}
+            {domainField}
+            {dateField}
+            {salaryField}
+          </FormSection>
+          <FormSection title="Pipeline">
+            {statusField}
+            {statusDateField}
+            {followUpField}
+            {interviewField}
+            {offerField}
+          </FormSection>
+          <FormSection title="People">
+            {recruiterField}
+            {referralField}
+          </FormSection>
+          <section className="space-y-3">
+            <h3 className="section-label">Notes</h3>
+            <Textarea
+              aria-label="Notes"
+              rows={4}
+              placeholder="What stood out? Who did you meet? Next step?"
+              {...register("notes")}
+            />
+            {errors.notes?.message && <p className="text-xs text-danger">{errors.notes.message}</p>}
+          </section>
+        </>
+      )}
 
       {serverError && <p className="text-sm text-danger">{serverError}</p>}
 
-      <div className="flex items-center justify-end gap-2">
+      <div
+        className={cn(
+          "flex items-center justify-end gap-2",
+          hideActionsOnPhone && "hidden sm:flex",
+        )}
+      >
         {onDone && (
           <Button type="button" variant="ghost" onClick={onDone}>
             Cancel
           </Button>
         )}
         <Button type="submit">
-          {mode.kind === "create" ? "Add application" : "Save changes"}
+          {isCreate ? "Add application" : "Save changes"}
         </Button>
       </div>
     </form>
+  );
+}
+
+/** Fields that live behind "More details" on create. */
+const DETAIL_FIELDS = [
+  "salary",
+  "recruiter",
+  "referral",
+  "followUpDate",
+  "interviewStage",
+  "offerStatus",
+  "notes",
+] as const satisfies readonly (keyof ApplicationInput)[];
+
+function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <h3 className="section-label">{title}</h3>
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">{children}</div>
+    </section>
   );
 }
 
