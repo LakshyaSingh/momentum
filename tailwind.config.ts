@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 
 const config: Config = {
   darkMode: ["class"],
@@ -126,7 +127,21 @@ const config: Config = {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [
+    require("tailwindcss-animate"),
+    /*
+     * Landing page only. `wide:` is where text sits beside the 3D scene; it
+     * must match `portrait()` in components/landing/stage/engine.ts. `short:`
+     * is a phone held sideways.
+     */
+    plugin(({ addVariant }) => {
+      addVariant("wide", [
+        "@media (min-width: 1024px) and (min-aspect-ratio: 9/10)",
+        "@media (min-width: 560px) and (max-height: 600px) and (orientation: landscape)",
+      ]);
+      addVariant("short", "@media (min-width: 560px) and (max-height: 600px) and (orientation: landscape)");
+    }),
+  ],
 };
 
 export default config;
