@@ -35,7 +35,7 @@ function Pinned({
   const { scrollYProgress: arrival } = useScroll({ target: ref, offset: ["start 0.45", "start 0.08"] });
   return (
     <section ref={ref} data-scene={scene} aria-label={label} style={{ height: `${screens * 100}svh` }}>
-      <motion.div style={{ opacity: arrival }} className="sticky top-0 h-svh overflow-hidden">
+      <motion.div data-stage-pin style={{ opacity: arrival }} className="sticky top-0 h-svh overflow-hidden">
         {children(scrollYProgress)}
       </motion.div>
     </section>
@@ -67,7 +67,7 @@ function PasteScene({ progress }: { progress: MotionValue<number> }) {
 
   return (
     <div className="mx-auto flex h-full max-w-[1400px] flex-col justify-between px-6 pb-6 pt-24 sm:px-10 wide:justify-center wide:gap-10 wide:pb-0 short:gap-4 short:pt-12">
-      <div className="wide:max-w-[46%]">
+      <div data-stage-clear="tall" className="pb-4 wide:max-w-[46%] wide:pb-0">
         <Heading>Paste a link. Skip the typing.</Heading>
         <p className={cn(SUB, "mt-4 max-w-md hidden wide:block short:hidden")}>
           Momentum reads the posting and pulls out the role, company, location and pay.
@@ -190,10 +190,12 @@ function StreakScene({ progress }: { progress: MotionValue<number> }) {
   const days = useStep(progress, streakAt);
   return (
     <div className="mx-auto flex h-full max-w-[1400px] flex-col items-center px-6 pb-10 pt-24 text-center sm:px-10 short:pb-4 short:pt-[4.5rem]">
-      <Heading>Then come back tomorrow.</Heading>
-      <p className={cn(SUB, "mt-4 max-w-xl short:hidden")}>
-        Your streak counts every day you apply. Planned days off don&apos;t break it.
-      </p>
+      <div data-stage-clear className="flex flex-col items-center pb-5">
+        <Heading>Then come back tomorrow.</Heading>
+        <p className={cn(SUB, "mt-4 max-w-xl short:hidden")}>
+          Your streak counts every day you apply. Planned days off don&apos;t break it.
+        </p>
+      </div>
       <div className="mt-auto flex items-center gap-5 sm:gap-8">
         <span className="sr-only">Milestones at 3, 7, 14, 30 and 100 days</span>
         {MILESTONES.map((m) => (
@@ -218,7 +220,7 @@ function StreakScene({ progress }: { progress: MotionValue<number> }) {
 function FunnelScene() {
   return (
     <div className="mx-auto flex h-full max-w-[1400px] flex-col px-6 pt-24 sm:px-10 wide:justify-center wide:pt-0">
-      <div className="wide:max-w-[34%]">
+      <div data-stage-clear="tall" className="pb-5 wide:max-w-[34%] wide:pb-0">
         <Heading>See where it goes quiet.</Heading>
         <p className={cn(SUB, "mt-4 max-w-md")}>
           Every reply is saved with its date, so you can tell a resume problem from an interview problem.
@@ -249,7 +251,7 @@ function AppScene({ progress }: { progress: MotionValue<number> }) {
   return (
     <div className="mx-auto flex h-full max-w-[1400px] flex-col items-center px-6 pt-24 text-center sm:px-10 short:pt-12">
       <Heading className="short:sr-only">It all adds up to this.</Heading>
-      <div className="relative mt-3 h-14 w-full">
+      <div data-stage-clear className="relative mt-3 h-14 w-full">
         <AnimatePresence initial={false}>
           <motion.p
             key={screen.name}

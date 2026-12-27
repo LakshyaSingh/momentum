@@ -288,7 +288,7 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady }
   /* ---------- Timeline ---------- */
 
   /** Scroll range over which each section's scene takes over, plus its pin. */
-  let marks: { from: number; to: number; pin: number }[] = [];
+  let marks: { from: number; to: number; pin: number; clear: number }[] = [];
   let W = 1;
   let H = 1;
   let dirty = true;
@@ -311,7 +311,14 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady }
     if (screensTheme) loadScreens();
     marks = sections.map(({ el }) => {
       const top = el.getBoundingClientRect().top + window.scrollY;
-      return { from: top - H * 0.8, to: top + H * 0.05, pin: Math.max(1, el.offsetHeight - H) };
+      // Text above the subject has a fixed size, so in a low window it reaches
+      // further down than the shot expects. `data-stage-clear` marks its end;
+      // "tall" means the text sits beside the subject on wide screens.
+      const text = el.querySelector<HTMLElement>("[data-stage-clear]");
+      const pinned = text?.closest<HTMLElement>("[data-stage-pin]") ?? el;
+      const above = text && !(text.dataset.stageClear === "tall" && !portrait());
+      const clear = above ? (text.getBoundingClientRect().bottom - pinned.getBoundingClientRect().top) / H : 0;
+      return { from: top - H * 0.8, to: top + H * 0.05, pin: Math.max(1, el.offsetHeight - H), clear };
     });
     dirty = true;
   }
@@ -371,6 +378,9 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady }
     Object.assign(out, portrait() ? def.tall : def.wide);
     // On a phone held sideways the headline needs the left side to itself.
     if (H <= 600 && !portrait() && sections[k]!.scene === "skyline") out.rect = [0.3, 0.34, 1.15, 1];
+    const [left, top, right, bottom] = out.rect;
+    const clear = Math.min(marks[k]!.clear, bottom - 0.2);
+    if (clear > top) out.rect = [left, clear, right, bottom];
     def.drift?.(out, localAt(k));
   }
 
