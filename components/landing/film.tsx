@@ -38,7 +38,7 @@ export function Film({ playing, onPlay }: { playing: boolean; onPlay: () => void
           <video
             ref={ref}
             src="/landing/film.mp4"
-            poster="/landing/film-poster.webp"
+            poster="/landing/film-poster-violet.webp"
             controls
             playsInline
             preload="metadata"
@@ -57,7 +57,7 @@ export function Film({ playing, onPlay }: { playing: boolean; onPlay: () => void
           )}
         >
           <Image
-            src="/landing/film-poster.webp"
+            src="/landing/film-poster-violet.webp"
             alt=""
             fill
             sizes="(min-width: 1200px) 1152px, 100vw"
