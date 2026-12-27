@@ -11,6 +11,10 @@ export const stageBus = {
   chat: 0,
   /** The closing button is hovered or focused: today's block lights up. */
   today: false,
+  /** Applications a day being chosen in the first run. Splits the goal ring. */
+  goal: 3,
+  /** How far the first run has read the job posting, 0 to 1. */
+  read: 0,
 };
 
 export const RING_GOAL = 5;

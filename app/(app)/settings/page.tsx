@@ -64,7 +64,7 @@ export default async function SettingsPage() {
 
       {isSupabaseConfigured && (
         <ScrollReveal>
-          <GlassCard className="p-6 sm:p-8">
+          <GlassCard id="assistant" className="scroll-mt-28 p-6 sm:p-8">
             <McpConnection mcpUrl={mcpResourceUrl} />
           </GlassCard>
         </ScrollReveal>

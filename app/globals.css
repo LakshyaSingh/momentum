@@ -826,6 +826,29 @@
 .landing-heading.landing-title {
   font-size: clamp(2.6rem, min(max(7.4vw, 2.9rem), 14svh), 7rem);
 }
+.welcome-heading {
+  font-family: var(--font-landing), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  font-size: clamp(1.9rem, min(max(4vw, 2rem), 8.4svh), 3.75rem);
+  line-height: 1.04;
+}
+/* A value the posting filled in wipes across, as on the landing page. */
+@media (prefers-reduced-motion: no-preference) {
+  .welcome-fill {
+    animation: welcome-fill 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .welcome-rise {
+    animation: welcome-rise 0.5s 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+@keyframes welcome-fill {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(-4px); }
+}
+@keyframes welcome-rise {
+  from { opacity: 0; transform: translateY(10px); }
+}
 .landing-statement {
   font-size: clamp(1.9rem, 4.2vw, 3.9rem);
   font-weight: 500;

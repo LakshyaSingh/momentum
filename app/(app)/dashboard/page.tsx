@@ -1,5 +1,9 @@
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
+import { hasNothingLogged, WELCOME_COOKIE, welcomeCookie } from "@/lib/welcome";
+import { RememberWelcome } from "@/components/welcome/remember-welcome";
 import { prisma } from "@/lib/prisma";
 import { getDashboardSnapshot } from "@/lib/dashboard-data";
 import { QueueReminder } from "@/components/dashboard/queue-reminder";
@@ -22,11 +26,16 @@ export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
   const user = await requireUser();
+  const welcomed = (await cookies()).get(WELCOME_COOKIE)?.value === user.id;
+  if (!welcomed && (await hasNothingLogged(user.id))) redirect("/welcome");
   const timeZone = user.timezone || "UTC";
   const firstName = user.name?.split(" ")[0] ?? "you";
 
   return (
     <div className="space-y-8">
+      {!welcomed && (
+        <RememberWelcome cookie={welcomeCookie(user.id)} />
+      )}
       <header className="space-y-2">
         <p className="text-sm text-muted-foreground">{greetingForTimezone(timeZone)},</p>
         <div className="flex flex-wrap items-end justify-between gap-4">

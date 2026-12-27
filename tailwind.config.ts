@@ -139,6 +139,8 @@ const config: Config = {
         "@media (min-width: 1024px) and (min-aspect-ratio: 9/10)",
         "@media (min-width: 560px) and (max-height: 600px) and (orientation: landscape)",
       ]);
+      // The first run on a phone too short for full-size blocks.
+      addVariant("compact", "@media (max-height: 740px) and (max-aspect-ratio: 9/10)");
       addVariant("short", "@media (min-width: 560px) and (max-height: 600px) and (orientation: landscape)");
     }),
   ],

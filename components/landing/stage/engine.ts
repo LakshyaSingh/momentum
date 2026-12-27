@@ -8,7 +8,7 @@ import type { Pose, SceneName, SceneState } from "./layouts";
 /** Fractions of the viewport the scene's subject should fill. */
 type Rect = [left: number, top: number, right: number, bottom: number];
 
-type Shot = {
+export type Shot = {
   /** Camera direction in degrees: around the subject, then above it. */
   az: number;
   el: number;
@@ -19,7 +19,7 @@ type Shot = {
   rect: Rect;
 };
 
-type SceneDef = { wide: Shot; tall: Shot; drift?: (shot: Shot, local: number) => void };
+export type SceneDef = { wide: Shot; tall: Shot; drift?: (shot: Shot, local: number) => void };
 
 /**
  * One camera set-up per scene, for wide and for portrait screens. The engine
@@ -35,6 +35,10 @@ const SCENES: Record<SceneName, SceneDef> = {
     wide: { az: -24, el: 7, w: 28, h: 23, at: [0, 0, 0], rect: [0.52, 0.12, 0.97, 0.92] },
     tall: { az: -16, el: 6, w: 29, h: 23, at: [0, 0, 0], rect: [0.06, 0.27, 0.94, 0.53] },
     drift: (shot, l) => { shot.az += l * 14; },
+  },
+  goal: {
+    wide: { az: 20, el: -7, w: 24, h: 24, at: [0, 0, 0], rect: [0.52, 0.14, 0.96, 0.9] },
+    tall: { az: 12, el: -6, w: 24, h: 24, at: [0, 0, 0], rect: [0.1, 0.1, 0.9, 0.42] },
   },
   ring: {
     wide: { az: 20, el: -7, w: 24, h: 24, at: [0, 0, 0], rect: [0.05, 0.13, 0.5, 0.93] },
@@ -84,12 +88,22 @@ const newPose = (): Pose => ({
 export type StageOptions = {
   canvas: HTMLCanvasElement;
   sections: { el: HTMLElement; scene: SceneName }[];
+  /**
+   * Plays the sections as steps instead of by scroll position: returns the one
+   * to show and how far through it is. The blocks fly over in FLIGHT seconds.
+   */
+  cue?: () => { index: number; local: number };
+  /** Framing that differs from the landing page's. */
+  shots?: Partial<Record<SceneName, SceneDef>>;
   labels: HTMLElement[];
   reducedMotion: boolean;
   onReady: () => void;
 };
 
-export function createStage({ canvas, sections, labels, reducedMotion, onReady }: StageOptions) {
+/** Seconds the blocks take between two steps of a cued stage. */
+const FLIGHT = 1.5;
+
+export function createStage({ canvas, sections, labels, reducedMotion, onReady, cue, shots }: StageOptions) {
   const renderer = new THREE.WebGLRenderer({
     canvas, alpha: true, antialias: true, powerPreference: "high-performance",
   });
@@ -360,6 +374,13 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady }
   let last = performance.now();
   let frame = 0;
   let ring = 0;
+  let goalParts = stageBus.goal;
+  // Cued stages only: the step on stage, the one before it, and the flight.
+  let step = cue?.().index ?? 0;
+  let stepBefore = step;
+  let flight = 1;
+  let stepLocal = 0;
+  let leftLocal = 0;
   let chat = 0;
   let today = 0;
   let ripple = 1;
@@ -368,13 +389,14 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady }
   let paneRest = 0;
 
   const localAt = (k: number) => {
+    if (cue) return k === step ? stepLocal : leftLocal;
     const m = marks[k]!;
     const top = m.from + H * 0.8;
     return clamp01((scroll - top) / m.pin);
   };
 
   function fillShot(k: number, out: Shot) {
-    const def = SCENES[sections[k]!.scene];
+    const def = shots?.[sections[k]!.scene] ?? SCENES[sections[k]!.scene];
     Object.assign(out, portrait() ? def.tall : def.wide);
     // On a phone held sideways the headline needs the left side to itself.
     if (H <= 600 && !portrait() && sections[k]!.scene === "skyline") out.rect = [0.3, 0.34, 1.15, 1];
@@ -435,10 +457,33 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady }
 
     // Which two scenes are on stage, and how far between them we are.
     let k = 0;
-    while (k < marks.length - 1 && scroll >= marks[k + 1]!.from) k++;
-    const mark = marks[k]!;
-    let t = k === 0 ? 1 : clamp01((scroll - mark.from) / (mark.to - mark.from));
-    const from = k === 0 ? 0 : k - 1;
+    let t: number;
+    let from: number;
+    let cueMoving = false;
+    if (cue) {
+      const want = cue();
+      // A step change waits for the blocks in the air to land, sped up.
+      if (want.index !== step && flight >= 1) {
+        stepBefore = step;
+        step = want.index;
+        flight = 0;
+        leftLocal = stepLocal;
+        stepLocal = 0;
+      }
+      const hurry = want.index !== step ? 2.5 : 1;
+      const local = want.index === step ? want.local : stepLocal;
+      cueMoving = flight < 1 || Math.abs(local - stepLocal) > 0.001;
+      flight = Math.min(1, flight + (dt / (reducedMotion ? 0.5 : FLIGHT)) * hurry);
+      stepLocal = reducedMotion ? local : damp(stepLocal, local, 1.7, dt);
+      k = step;
+      from = stepBefore;
+      t = flight;
+    } else {
+      while (k < marks.length - 1 && scroll >= marks[k + 1]!.from) k++;
+      const mark = marks[k]!;
+      t = k === 0 ? 1 : clamp01((scroll - mark.from) / (mark.to - mark.from));
+      from = k === 0 ? 0 : k - 1;
+    }
     if (reducedMotion) {
       // No flight: fade out, swap, fade in.
       canvas.style.opacity = String(t < 1 ? Math.abs(t - 0.5) * 2 : 1);
@@ -448,7 +493,8 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady }
     const names = [sections[from]!.scene, sections[k]!.scene];
     const alive = names.some((n) => n === "skyline" || n === "field" || n === "year");
     const settling =
-      Math.abs(ring - stageBus.ring) > 0.002 || Math.abs(chat - stageBus.chat) > 0.002 || ripple < 1;
+      Math.abs(ring - stageBus.ring) > 0.002 || Math.abs(chat - stageBus.chat) > 0.002 ||
+      Math.abs(goalParts - stageBus.goal) > 0.002 || cueMoving || ripple < 1;
     if (stageBus.pulse !== pulseSeen) { pulseSeen = stageBus.pulse; ripple = reducedMotion ? 1 : 0; }
     if (scroll !== before || settling || (alive && !reducedMotion)) dirty = true;
     if (!dirty) return;
@@ -456,6 +502,7 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady }
 
     time = reducedMotion ? 10 : time + dt;
     ring = reducedMotion ? stageBus.ring : damp(ring, stageBus.ring, 7, dt);
+    goalParts = reducedMotion ? stageBus.goal : damp(goalParts, stageBus.goal, 6, dt);
     chat = reducedMotion ? stageBus.chat : damp(chat, stageBus.chat, 5, dt);
     today = reducedMotion ? Number(stageBus.today) : damp(today, stageBus.today ? 1 : 0, 9, dt);
     ripple = Math.min(1, ripple + dt / 1.1);
@@ -463,13 +510,13 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady }
 
     // Load the screenshots a couple of scenes before they are needed.
     const appAt = sections.findIndex((s) => s.scene === "app");
-    if (!screensTheme && k >= appAt - 3) loadScreens();
+    if (!screensTheme && appAt >= 0 && k >= appAt - 3) loadScreens();
 
     fillShot(from, shotA);
     fillShot(k, shotB);
     placeCamera(ease(t));
 
-    const shared = { time, ring, ripple, chat, today };
+    const shared = { time, ring, ripple, chat, today, goal: goalParts };
     const stateA: SceneState = { ...shared, local: localAt(from) };
     const stateB: SceneState = { ...shared, local: localAt(k) };
     const flat = names[1] === "skyline" || names[1] === "field" || names[1] === "year";

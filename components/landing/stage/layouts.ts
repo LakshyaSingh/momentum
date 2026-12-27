@@ -31,9 +31,10 @@ export type SceneState = {
   ripple: number;
   chat: number;
   today: number;
+  goal: number;
 };
 
-export type SceneName = "skyline" | "page" | "ring" | "board" | "funnel" | "app" | "field" | "year";
+export type SceneName = "skyline" | "page" | "ring" | "board" | "funnel" | "app" | "field" | "year" | "goal";
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const smooth = (a: number, b: number, v: number) => {
@@ -233,6 +234,27 @@ export function pose(scene: SceneName, i: number, s: SceneState, o: Pose) {
       o.rz = a;
       o.sx = 0.82; o.sy = 0.42; o.sz = 0.5 + on * 0.9;
       o.lit = on * 0.95 + wave * 0.3;
+      return;
+    }
+
+    case "goal": {
+      let k = i;
+      let band = 0;
+      while (k >= RING_BANDS[band]!.n) k -= RING_BANDS[band++]!.n;
+      const { r, n } = RING_BANDS[band]!;
+      const f = (k + 0.5) / n;
+      const a = Math.PI / 2 - f * Math.PI * 2;
+      // One arc per application. `goal` is fractional while it changes, so the
+      // gaps slide around the ring instead of jumping.
+      const part = f * s.goal;
+      const seam = Math.min(part - Math.floor(part), Math.ceil(part) - part, Math.abs(s.goal - part)) / s.goal;
+      const open = s.goal < 1.02 ? 1 : smooth(0.007, 0.013, seam);
+      const wave = s.ripple < 1 ? Math.sin(clamp(s.ripple * 2.2 - f * 1.2) * Math.PI) * (1 - s.ripple) : 0;
+      o.x = Math.cos(a) * r; o.y = Math.sin(a) * r;
+      o.z = 0.4 + wave * 1.8;
+      o.rz = a;
+      o.sx = Math.max(0.001, 0.82 * open); o.sy = Math.max(0.001, 0.42 * open); o.sz = Math.max(0.001, 1.3 * open);
+      o.lit = 0.9;
       return;
     }
 
