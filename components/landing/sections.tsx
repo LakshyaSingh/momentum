@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Check, Plus, RotateCcw } from "lucide-react";
+import { Check, Play, Plus, RotateCcw } from "lucide-react";
 import { AnimatePresence, motion, useMotionValueEvent, useScroll, useTransform, type MotionValue } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { JOBS_QUOTES } from "@/content/jobs-quotes";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { Film } from "./film";
 import { FUNNEL, RING_GOAL, stageBus } from "./stage/bus";
 import { streakAt, type SceneName } from "./stage/layouts";
 import { Heading, ReadAlong } from "./kinetic";
@@ -355,6 +356,14 @@ export function LandingSections() {
   const { scrollYProgress } = useScroll({ target: hero, offset: ["start start", "end start"] });
   const heroOpacity = useTransform(scrollYProgress, [0.15, 0.55], [1, 0]);
   const heroY = useTransform(scrollYProgress, [0, 0.6], [0, -80]);
+  const film = useRef<HTMLElement>(null);
+  const [playing, setPlaying] = useState(false);
+
+  function watch() {
+    setPlaying(true);
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    film.current?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
+  }
 
   return (
     <main className="relative z-10">
@@ -373,9 +382,22 @@ export function LandingSections() {
             </p>
             <div className="mt-7 flex items-center gap-3">
               <Cta />
+              <Button variant="ghost" size="lg" className="px-5 short:bg-background/85" onClick={watch}>
+                <Play aria-hidden className="fill-current" />
+                Watch the film
+              </Button>
             </div>
           </div>
         </motion.div>
+      </section>
+
+      <section
+        ref={film}
+        data-scene="field"
+        aria-label="Film"
+        className="flex min-h-svh items-center px-4 pb-10 pt-20 sm:px-10"
+      >
+        <Film playing={playing} onPlay={() => setPlaying(true)} />
       </section>
 
       <Pinned scene="page" screens={3.4} label="Fill in an application from a link">
