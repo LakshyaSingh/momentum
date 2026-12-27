@@ -1,6 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { env, isSupabaseConfigured } from "@/lib/env";
+import { HOME_LOAD_HEADER } from "@/lib/welcome-header";
 
 type CookieToSet = { name: string; value: string; options?: CookieOptions };
 
@@ -47,6 +48,14 @@ async function hasValidSession(supabase: MiddlewareSupabaseClient): Promise<bool
  * If Supabase isn't configured, we simply pass through (demo mode).
  */
 export async function updateSession(request: NextRequest) {
+  // Never trust a copy of this header from outside.
+  request.headers.delete(HOME_LOAD_HEADER);
+  if (
+    request.nextUrl.pathname === "/dashboard" &&
+    request.headers.get("sec-fetch-dest") === "document"
+  ) {
+    request.headers.set(HOME_LOAD_HEADER, "1");
+  }
   const response = NextResponse.next({ request });
   const url = request.nextUrl.clone();
 

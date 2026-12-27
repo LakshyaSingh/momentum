@@ -102,10 +102,18 @@ export async function mirrorSupabaseUser(input: {
     return toSessionUser(existing);
   }
 
-  const created = await prisma.user.create({
-    data: { id: input.id, email, name, image },
-  });
-  return toSessionUser(created);
+  try {
+    const created = await prisma.user.create({
+      data: { id: input.id, email, name, image },
+    });
+    return toSessionUser(created);
+  } catch (err) {
+    // A new account's first page fires several requests at once, and another
+    // one may have added the row since we looked.
+    const winner = await prisma.user.findUnique({ where: { id: input.id } });
+    if (!winner) throw err;
+    return toSessionUser(winner);
+  }
 }
 
 function toSessionUser(u: {
