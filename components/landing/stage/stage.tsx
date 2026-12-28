@@ -50,6 +50,7 @@ export function Stage() {
   return (
     <>
       <canvas ref={canvas} aria-hidden className="stage-canvas" />
+      <div aria-hidden className="stage-edge" />
       <div ref={labels} aria-hidden className="pointer-events-none fixed inset-0 z-[1]">
         {FUNNEL.map((stage) => (
           <div
@@ -57,7 +58,7 @@ export function Stage() {
             className="absolute left-0 top-0 whitespace-nowrap text-center opacity-0"
           >
             <p className="text-lg font-semibold tabular-nums tracking-tight sm:text-2xl">{stage.count}</p>
-            <p className="text-xs text-muted-foreground sm:text-sm">{stage.label}</p>
+            <p className="text-xs text-muted-foreground max-[359px]:text-[10px] max-[359px]:tracking-tighter sm:text-sm">{stage.label}</p>
           </div>
         ))}
       </div>

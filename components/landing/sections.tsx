@@ -31,13 +31,26 @@ function Pinned({
 }) {
   const ref = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
-  // Text waits for the blocks to land before it appears over them.
-  const { scrollYProgress: arrival } = useScroll({ target: ref, offset: ["start 0.45", "start 0.08"] });
+  // The text is held in place a little longer than its section, at both ends,
+  // and fades there. If it scrolled in and out it would cross the blocks, which
+  // stay put. The hold is plain CSS so it can't lag behind a phone's scrolling.
+  const { scrollYProgress: arrival } = useScroll({ target: ref, offset: ["start 0.28", "start 0.03"] });
+  const { scrollYProgress: exit } = useScroll({ target: ref, offset: ["end end", "end 0.82"] });
+  const opacity = useTransform(() => Math.min(arrival.get(), 1 - exit.get()));
+  const pointerEvents = useTransform(opacity, (o) => (o > 0.5 ? "auto" : "none"));
   return (
-    <section ref={ref} data-scene={scene} aria-label={label} style={{ height: `${screens * 100}svh` }}>
-      <motion.div data-stage-pin style={{ opacity: arrival }} className="sticky top-0 h-svh overflow-hidden">
-        {children(scrollYProgress)}
-      </motion.div>
+    <section
+      ref={ref}
+      data-scene={scene}
+      aria-label={label}
+      className="pointer-events-none relative"
+      style={{ height: `${screens * 100}svh` }}
+    >
+      <div className="absolute inset-x-0 -bottom-[20svh] -top-[30svh]">
+        <motion.div data-stage-pin style={{ opacity, pointerEvents }} className="sticky top-0 h-svh overflow-hidden">
+          {children(scrollYProgress)}
+        </motion.div>
+      </div>
     </section>
   );
 }
@@ -74,17 +87,17 @@ function PasteScene({ progress }: { progress: MotionValue<number> }) {
         </p>
       </div>
 
-      <div aria-hidden className="w-full rounded-2xl border border-border bg-background/80 p-4 backdrop-blur-md sm:p-5 wide:max-w-[440px] short:max-w-[46%]">
-        <div className="flex h-11 items-center rounded-xl border border-border bg-foreground/[0.03] px-3.5 text-[15px]">
+      <div data-stage-floor aria-hidden className="w-full rounded-2xl border border-border bg-background/80 p-4 backdrop-blur-md max-[339px]:p-3 sm:p-5 wide:max-w-[440px] short:max-w-[46%]">
+        <div className="flex h-11 items-center rounded-xl border border-border bg-foreground/[0.03] px-3.5 text-[15px] max-[374px]:px-2.5 max-[374px]:text-sm max-[339px]:text-[13px]">
           <span className="truncate">{JOB_URL.slice(0, typed)}</span>
           {typed < JOB_URL.length && <span className="ml-px h-5 w-px shrink-0 bg-foreground" />}
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
+        <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 max-[374px]:gap-x-2">
           {FIELDS.map((field, i) => (
             <div key={field.label} className="min-w-0">
               <p className="text-xs text-muted-foreground">{field.label}</p>
               <p
-                className="mt-1 truncate text-[15px] font-medium tracking-tight transition-[clip-path,opacity] duration-500 ease-out"
+                className="mt-1 truncate text-[15px] max-[374px]:text-sm max-[339px]:text-[13px] font-medium tracking-tight transition-[clip-path,opacity] duration-500 ease-out"
                 style={{ clipPath: i < filled ? "inset(0 0 0 0)" : "inset(0 100% 0 0)", opacity: i < filled ? 1 : 0 }}
               >
                 {field.value}
@@ -136,7 +149,7 @@ function GoalScene({ progress }: { progress: MotionValue<number> }) {
     <>
       <div
         aria-live="polite"
-        className="pointer-events-none absolute left-1/2 top-[31%] -translate-x-1/2 -translate-y-1/2 text-center wide:left-[27.5%] wide:top-[53%]"
+        className="pointer-events-none absolute left-1/2 top-[var(--stage-y,31%)] -translate-x-1/2 -translate-y-1/2 text-center wide:left-[27.5%] wide:top-[var(--stage-y,53%)]"
       >
         <p className="landing-heading tabular-nums">
           {count}
@@ -146,25 +159,24 @@ function GoalScene({ progress }: { progress: MotionValue<number> }) {
       </div>
 
       <div className="mx-auto flex h-full max-w-[1400px] flex-col justify-end px-6 pb-10 sm:px-10 wide:justify-center wide:pb-0">
-        <div className="wide:ml-auto wide:w-[42%]">
-          <Heading low>Pick a number. Hit it today.</Heading>
-          <p className={cn(SUB, "mt-4 max-w-md short:hidden")}>Set a daily goal and close the ring. Try it here.</p>
-          <Button size="lg" className="mt-7" onClick={log}>
-            {done ? <RotateCcw /> : <Plus />}
-            {done ? "Start again" : "Log an application"}
-          </Button>
-          <div className="mt-6 min-h-24">
+        <div data-stage-floor className="wide:ml-auto wide:w-[42%]">
+          {/* The quote takes the words' place, so the ring and button never move. */}
+          <div className="grid items-end [&>*]:[grid-area:1/1]">
+            <div className={cn("transition-opacity duration-300", done && "opacity-0")}>
+              <Heading low>Pick a number. Hit it today.</Heading>
+              <p className={cn(SUB, "mt-4 max-w-md short:hidden")}>Set a daily goal and close the ring. Try it here.</p>
+            </div>
             <AnimatePresence mode="wait">
               {done && (
                 <motion.figure
                   key={shown.id}
                   initial={{ opacity: 0, y: 14 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.6, ease: EASE_OUT }}
+                  exit={{ opacity: 0, transition: { duration: 0.15 } }}
+                  transition={{ duration: 0.6, delay: 0.2, ease: EASE_OUT }}
                   className="max-w-md"
                 >
-                  <blockquote className="text-xl font-medium leading-snug tracking-tight">
+                  <blockquote className="text-balance text-xl font-medium leading-snug tracking-tight">
                     {`\u201c${shown.text}\u201d`}
                   </blockquote>
                   <figcaption className="mt-2 text-sm text-muted-foreground">
@@ -174,6 +186,10 @@ function GoalScene({ progress }: { progress: MotionValue<number> }) {
               )}
             </AnimatePresence>
           </div>
+          <Button size="lg" className="mt-7 short:mt-4" onClick={log}>
+            {done ? <RotateCcw /> : <Plus />}
+            {done ? "Start again" : "Log an application"}
+          </Button>
         </div>
       </div>
     </>
@@ -196,14 +212,14 @@ function StreakScene({ progress }: { progress: MotionValue<number> }) {
           Your streak counts every day you apply. Planned days off don&apos;t break it.
         </p>
       </div>
-      <div className="mt-auto flex items-center gap-5 sm:gap-8">
+      <div className="mt-auto flex items-center gap-4 max-[359px]:gap-2.5 sm:gap-8">
         <span className="sr-only">Milestones at 3, 7, 14, 30 and 100 days</span>
         {MILESTONES.map((m) => (
           <span
             key={m}
             aria-hidden
             className={cn(
-              "text-sm font-medium tabular-nums transition-colors duration-300 sm:text-base",
+              "whitespace-nowrap text-sm font-medium tabular-nums max-[359px]:text-[13px] transition-colors duration-300 sm:text-base",
               days >= m ? "text-foreground" : "text-muted-foreground/50",
             )}
           >
@@ -252,13 +268,13 @@ function AppScene({ progress }: { progress: MotionValue<number> }) {
     <div className="mx-auto flex h-full max-w-[1400px] flex-col items-center px-6 pt-24 text-center sm:px-10 short:pt-12">
       <Heading className="short:sr-only">It all adds up to this.</Heading>
       <div data-stage-clear className="relative mt-3 h-14 w-full">
-        <AnimatePresence initial={false}>
+        <AnimatePresence initial={false} mode="wait">
           <motion.p
             key={screen.name}
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.4, ease: EASE_OUT }}
+            transition={{ duration: 0.2, ease: EASE_OUT }}
             className="absolute inset-x-0 text-balance text-base text-muted-foreground sm:text-xl"
           >
             <span className="font-medium text-foreground">{screen.name}.</span> {screen.text}
@@ -280,14 +296,17 @@ function AppScene({ progress }: { progress: MotionValue<number> }) {
 /* ---------- Everything else ---------- */
 
 function MoreScene() {
+  const ref = useRef<HTMLElement>(null);
+  // The app is still on stage as this section comes up, so the words wait.
+  const { scrollYProgress: opacity } = useScroll({ target: ref, offset: ["start 0.3", "start 0.05"] });
   return (
-    <section data-scene="field" aria-label="More features" className="relative">
-      <div className="mx-auto max-w-5xl px-6 py-[45svh] sm:px-10">
+    <section ref={ref} data-scene="field" aria-label="More features" className="relative">
+      <motion.div style={{ opacity }} className="mx-auto max-w-5xl px-6 pb-[45svh] pt-[55svh] sm:px-10">
         <ReadAlong
           className="landing-statement"
           text="Save links now and apply later. Bring your old spreadsheet. Get a note when you've already applied. Keep the job description after the posting closes. Take a day off without losing your streak. Export everything, whenever you like."
         />
-      </div>
+      </motion.div>
     </section>
   );
 }
@@ -307,26 +326,26 @@ function AssistantScene({ progress }: { progress: MotionValue<number> }) {
     stageBus.chat = shown >= 4 ? 2 : shown >= 2 ? 1 : 0;
   }, [shown]);
   return (
-    <div className="mx-auto grid h-full max-w-[1400px] content-center gap-8 px-6 pt-14 sm:px-10 wide:grid-cols-2 wide:items-center wide:gap-16">
+    <div className="mx-auto grid h-full max-w-[1400px] content-center gap-8 px-6 pt-14 max-[374px]:gap-5 sm:px-10 short:content-start short:pt-20 wide:grid-cols-2 wide:items-center wide:gap-16">
       <div>
         <Heading low>Or just tell Claude.</Heading>
         <p className={cn(SUB, "mt-4 max-w-md")}>
           Connect Claude, Cursor or any assistant that supports MCP, and it keeps your tracker up to date.
         </p>
       </div>
-      <ol className="flex min-h-[21rem] w-full max-w-lg flex-col justify-end gap-3 short:min-h-0 short:gap-2 wide:justify-self-end">
+      <ol className="flex min-h-[21rem] w-full max-w-lg flex-col justify-end gap-3 max-[374px]:min-h-0 max-[374px]:gap-2 short:min-h-0 short:gap-2 wide:justify-self-end">
         {CHAT.map((m, i) => (
           <li
             key={m.text}
             className={cn(
-              "max-w-[86%] rounded-2xl px-4 py-3 text-base leading-snug short:py-1.5 short:!text-sm transition-[opacity,transform] duration-500 ease-out sm:text-lg",
+              "max-w-[86%] rounded-2xl px-4 py-3 text-base leading-snug max-[374px]:py-2 max-[374px]:text-[15px] short:py-1.5 short:!text-sm transition-[opacity,transform] duration-500 ease-out sm:text-lg",
               m.from === "you"
                 ? "self-end bg-foreground text-background"
                 : "self-start border border-border bg-background/85 backdrop-blur-md",
               i < shown ? "translate-y-0 opacity-100" : "translate-y-5 opacity-0",
             )}
           >
-            {m.tool && <span className="mb-1 block font-mono text-xs text-muted-foreground">{m.tool}</span>}
+            {m.tool && <span className="mb-1 block font-mono text-xs text-muted-foreground max-[339px]:hidden">{m.tool}</span>}
             {m.text}
           </li>
         ))}
@@ -339,7 +358,7 @@ function AssistantScene({ progress }: { progress: MotionValue<number> }) {
 
 function Cta({ onFocusChange }: { onFocusChange?: (on: boolean) => void }) {
   return (
-    <Button asChild size="lg" className="px-7">
+    <Button asChild size="lg" className="px-7 max-[399px]:px-5">
       <Link
         href="/sign-up"
         onPointerEnter={() => onFocusChange?.(true)}
@@ -359,6 +378,9 @@ export function LandingSections() {
   const heroOpacity = useTransform(scrollYProgress, [0.15, 0.55], [1, 0]);
   const heroY = useTransform(scrollYProgress, [0, 0.6], [0, -80]);
   const film = useRef<HTMLElement>(null);
+  const last = useRef<HTMLElement>(null);
+  // With a phone's bars hidden the page ends before this section reaches the top.
+  const { scrollYProgress: lastOpacity } = useScroll({ target: last, offset: ["start 0.45", "start 0.22"] });
   const [playing, setPlaying] = useState(false);
 
   function watch() {
@@ -370,6 +392,8 @@ export function LandingSections() {
   return (
     <main className="relative z-10">
       <section ref={hero} data-scene="skyline" className="h-[125svh]">
+        {/* Measured from outside the part that moves on scroll. */}
+        <div data-stage-clear="tall" className="pb-7">
         <motion.div
           style={{ opacity: heroOpacity, y: heroY }}
           className="mx-auto max-w-[1400px] px-6 pt-24 sm:px-10 short:pt-16"
@@ -382,15 +406,16 @@ export function LandingSections() {
             <p className={cn(SUB, "mt-5 max-w-lg short:mt-3 short:max-w-[15rem] short:!text-sm")}>
               Momentum is a job application tracker built on one habit. Each block is a day. Apply, and it grows.
             </p>
-            <div className="mt-7 flex items-center gap-3">
+            <div className="mt-7 flex flex-wrap items-center gap-x-3 gap-y-1 max-[399px]:gap-x-1">
               <Cta />
-              <Button variant="ghost" size="lg" className="px-5 short:bg-background/85" onClick={watch}>
+              <Button variant="ghost" size="lg" className="px-5 max-[399px]:px-3 short:bg-background/85" onClick={watch}>
                 <Play aria-hidden className="fill-current" />
                 Watch the film
               </Button>
             </div>
           </div>
         </motion.div>
+        </div>
       </section>
 
       <section
@@ -422,8 +447,8 @@ export function LandingSections() {
         {(p) => <AssistantScene progress={p} />}
       </Pinned>
 
-      <section data-scene="year" className="flex min-h-svh flex-col">
-        <div className="mx-auto w-full max-w-[1400px] px-6 pt-28 text-center sm:px-10 short:pt-16">
+      <section ref={last} data-scene="year" className="flex min-h-svh flex-col">
+        <motion.div style={{ opacity: lastOpacity }} className="mx-auto w-full max-w-[1400px] px-6 pt-28 text-center sm:px-10 short:pt-16">
           <Heading className="landing-title">Today is still empty.</Heading>
           <p className={cn(SUB, "mx-auto mt-5 max-w-md")}>
             Momentum is free. Sign in with Google and log your first one.
@@ -431,7 +456,7 @@ export function LandingSections() {
           <div className="mt-8">
             <Cta onFocusChange={(on) => (stageBus.today = on)} />
           </div>
-        </div>
+        </motion.div>
         <footer className="mt-auto flex items-center justify-between px-6 pb-6 pt-[42svh] text-sm text-muted-foreground sm:px-10">
           <span>Momentum</span>
           <a

@@ -317,9 +317,10 @@ export function pose(scene: SceneName, i: number, s: SceneState, o: Pose) {
       o.y = wave * 0.5;
       o.sx = o.sz = 1.2; o.sy = 0.3;
       o.lit = -0.62 + 0.14 * wave;
-      // Blocks near the middle light as the assistant logs applications.
+      // Blocks near the middle light as the assistant logs applications. On a
+      // phone the chat covers them, and only stray corners would show.
       const slot = [9 * cols + 11, 8 * cols + 15].indexOf(i);
-      if (slot >= 0) {
+      if (slot >= 0 && app.w > app.h) {
         const on = clamp(s.chat - slot);
         o.y += on * 1.4;
         o.lit = Math.max(o.lit, on);

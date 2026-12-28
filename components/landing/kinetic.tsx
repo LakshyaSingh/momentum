@@ -44,14 +44,17 @@ export function Heading({
 }
 
 function Word({ word, at, step, progress }: { word: string; at: number; step: number; progress: MotionValue<number> }) {
-  const opacity = useTransform(progress, [at, at + step * 3], [0.16, 1]);
+  const opacity = useTransform(progress, [at, at + step * 3], [0, 1]);
   return <motion.span style={{ opacity }}>{word} </motion.span>;
 }
 
-/** A paragraph that lights up word by word at reading pace. */
+/**
+ * A paragraph that appears word by word at reading pace. Words still to come
+ * are hidden: they are down where the blocks are, and dim text over them is noise.
+ */
 export function ReadAlong({ text, className }: { text: string; className?: string }) {
   const ref = useRef<HTMLParagraphElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.8", "end 0.45"] });
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.62", "end 0.5"] });
   const words = text.split(" ");
   const step = 1 / (words.length + 3);
   return (

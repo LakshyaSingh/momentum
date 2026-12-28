@@ -5,7 +5,7 @@ import { APP_SCREENS, FUNNEL, stageBus } from "./bus";
 import { COUNT, app, appTurn, funnelX, hash, pose, setAppShape } from "./layouts";
 import type { Pose, SceneName, SceneState } from "./layouts";
 
-/** Fractions of the viewport the scene's subject should fill. */
+/** Fractions of the stage (the width, and 100svh) the scene's subject should fill. */
 type Rect = [left: number, top: number, right: number, bottom: number];
 
 export type Shot = {
@@ -94,7 +94,7 @@ export type StageOptions = {
    */
   cue?: () => { index: number; local: number };
   /** Framing that differs from the landing page's. */
-  shots?: Partial<Record<SceneName, SceneDef>>;
+  shots?: () => Partial<Record<SceneName, SceneDef>>;
   labels: HTMLElement[];
   reducedMotion: boolean;
   onReady: () => void;
@@ -302,18 +302,38 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady, 
   /* ---------- Timeline ---------- */
 
   /** Scroll range over which each section's scene takes over, plus its pin. */
-  let marks: { from: number; to: number; pin: number; clear: number }[] = [];
-  let W = 1;
-  let H = 1;
+  let marks: { from: number; to: number; pin: number; clear: number; floor: number }[] = [];
+  /**
+   * Phone browsers change the window's height as their bars slide away. The
+   * page's text is laid out in `svh`, which ignores that, so scenes are framed
+   * in the same unit: S. The canvas is `lvh` tall, H, and never resizes while
+   * scrolling. Sizing either from innerHeight slides the blocks over the text.
+   */
+  let W = 0;
+  let H = 0;
+  let S = 0;
+  const ruler = document.createElement("div");
+  ruler.style.cssText = "position:fixed;top:0;width:0;height:100svh;visibility:hidden;pointer-events:none";
+  document.body.append(ruler);
+  const wide = window.matchMedia(
+    "(min-width: 1024px) and (min-aspect-ratio: 9/10), (min-width: 560px) and (max-height: 600px) and (orientation: landscape)",
+  );
   let dirty = true;
 
   function measure() {
-    W = window.innerWidth;
-    H = window.innerHeight;
+    const w = canvas.clientWidth || window.innerWidth;
+    const h = canvas.clientHeight || window.innerHeight;
+    S = ruler.offsetHeight || window.innerHeight;
     const coarse = window.matchMedia("(pointer: coarse)").matches;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, coarse ? 1.75 : 2));
-    renderer.setSize(W, H, false);
-    camera.aspect = W / H;
+    const ratio = Math.min(window.devicePixelRatio, coarse ? 1.75 : 2);
+    // Setting the size blanks the canvas, so only do it when it changed.
+    if (w !== W || h !== H || ratio !== renderer.getPixelRatio()) {
+      W = w;
+      H = h;
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(W, H, false);
+      camera.aspect = W / H;
+    }
     // A desktop window is 24 by 15 blocks, a phone 13 by 28.
     setAppShape(portrait());
     uniforms.uGrid.value.set(app.w, app.h);
@@ -323,6 +343,8 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady, 
     }
     cellAttribute.needsUpdate = true;
     if (screensTheme) loadScreens();
+    // With the bars hidden the page ends sooner; the last scene must still land.
+    const end = document.documentElement.scrollHeight - H;
     marks = sections.map(({ el }) => {
       const top = el.getBoundingClientRect().top + window.scrollY;
       // Text above the subject has a fixed size, so in a low window it reaches
@@ -331,14 +353,33 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady, 
       const text = el.querySelector<HTMLElement>("[data-stage-clear]");
       const pinned = text?.closest<HTMLElement>("[data-stage-pin]") ?? el;
       const above = text && !(text.dataset.stageClear === "tall" && !portrait());
-      const clear = above ? (text.getBoundingClientRect().bottom - pinned.getBoundingClientRect().top) / H : 0;
-      return { from: top - H * 0.8, to: top + H * 0.05, pin: Math.max(1, el.offsetHeight - H), clear };
+      const clear = above ? (text.getBoundingClientRect().bottom - pinned.getBoundingClientRect().top) / S : 0;
+      // `data-stage-floor` marks what sits below the subject on tall screens.
+      const base = portrait() ? el.querySelector<HTMLElement>("[data-stage-floor]") : null;
+      const pin = base?.closest<HTMLElement>("[data-stage-pin]") ?? el;
+      const floor = base ? (base.getBoundingClientRect().top - pin.getBoundingClientRect().top - 12) / S : Infinity;
+      // The blocks leave as the section before lets go of the screen, and land
+      // as this one's text fades in, so no stop on the way looks unfinished.
+      return { from: top - S, to: cue ? top : Math.min(top - S * 0.12, end - 2), pin: Math.max(1, el.offsetHeight - S), clear, floor };
     });
+    // Words that sit inside a subject follow its centre.
+    if (!cue) {
+      sections.forEach(({ el }, k) => {
+        fillShot(k, shotA);
+        el.style.setProperty("--stage-y", `${(((shotA.rect[1] + shotA.rect[3]) / 2) * S).toFixed(1)}px`);
+      });
+    }
     dirty = true;
   }
 
+  /** A sliding browser bar also fires "resize"; nothing here depends on it. */
+  function onResize() {
+    if (canvas.clientWidth === W && canvas.clientHeight === H && ruler.offsetHeight === S) return;
+    measure();
+  }
+
   /** Matches the `wide:` variant in tailwind.config.ts, where text sits beside the scene. */
-  const portrait = () => !((W >= 1024 && W / H >= 0.9) || (W >= 560 && H <= 600 && W >= H));
+  const portrait = () => !wide.matches;
 
   /* ---------- Pointer ---------- */
 
@@ -369,6 +410,9 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady, 
   const shotA: Shot = { ...SCENES.skyline.wide };
   const shotB: Shot = { ...SCENES.skyline.wide };
 
+  // A wheel moves in jumps that need smoothing. A finger is smooth already, and
+  // blocks trailing a flick would still be in the air when the text arrives.
+  const chase = window.matchMedia("(pointer: coarse)").matches ? 20 : 9;
   let scroll = window.scrollY;
   let time = 0;
   let last = performance.now();
@@ -391,25 +435,28 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady, 
   const localAt = (k: number) => {
     if (cue) return k === step ? stepLocal : leftLocal;
     const m = marks[k]!;
-    const top = m.from + H * 0.8;
+    const top = m.from + S;
     return clamp01((scroll - top) / m.pin);
   };
 
   function fillShot(k: number, out: Shot) {
-    const def = shots?.[sections[k]!.scene] ?? SCENES[sections[k]!.scene];
+    const def = shots?.()[sections[k]!.scene] ?? SCENES[sections[k]!.scene];
     Object.assign(out, portrait() ? def.tall : def.wide);
     // On a phone held sideways the headline needs the left side to itself.
-    if (H <= 600 && !portrait() && sections[k]!.scene === "skyline") out.rect = [0.3, 0.34, 1.15, 1];
-    const [left, top, right, bottom] = out.rect;
-    const clear = Math.min(marks[k]!.clear, bottom - 0.2);
-    if (clear > top) out.rect = [left, clear, right, bottom];
+    if (S <= 600 && !portrait() && sections[k]!.scene === "skyline") out.rect = [0.3, 0.34, 1.15, 1];
+    const [left, top, right, low] = out.rect;
+    const { clear, floor } = marks[k]!;
+    // Sideways, the header takes a fifth of the screen.
+    const lid = S <= 600 && !portrait() ? 76 / S : 0;
+    const bottom = Math.min(low, Math.max(floor, top + 0.2));
+    out.rect = [left, Math.max(top, lid, Math.min(clear, bottom - 0.2)), right, bottom];
     def.drift?.(out, localAt(k));
   }
 
   /** Visible world height that makes the subject fit its rect. */
   function viewHeight(shot: Shot) {
     const [l, t, r, btm] = shot.rect;
-    return Math.max(shot.w / ((r - l) * camera.aspect), shot.h / (btm - t));
+    return Math.max(shot.w / ((r - l) * camera.aspect), (shot.h * H) / ((btm - t) * S));
   }
 
   function placeCamera(t: number) {
@@ -428,7 +475,7 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady, 
     camera.lookAt(x, y, z);
     const cx = lerp((shotA.rect[0] + shotA.rect[2]) / 2, (shotB.rect[0] + shotB.rect[2]) / 2, t);
     const cy = lerp((shotA.rect[1] + shotA.rect[3]) / 2, (shotB.rect[1] + shotB.rect[3]) / 2, t);
-    camera.setViewOffset(W, H, (0.5 - cx) * W, (0.5 - cy) * H, W, H);
+    camera.setViewOffset(W, H, (0.5 - cx) * W, 0.5 * H - cy * S, W, H);
     camera.updateMatrixWorld();
     fog.near = dist * 1.02;
     fog.far = dist * 1.9;
@@ -452,7 +499,7 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady, 
 
     const goal = window.scrollY;
     const before = scroll;
-    scroll = reducedMotion || Math.abs(goal - scroll) > H * 2.5 ? goal : damp(scroll, goal, 9, dt);
+    scroll = reducedMotion || Math.abs(goal - scroll) > S * 2.5 ? goal : damp(scroll, goal, chase, dt);
     if (Math.abs(goal - scroll) < 0.2) scroll = goal;
 
     // Which two scenes are on stage, and how far between them we are.
@@ -646,7 +693,7 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady, 
   readTheme();
   const resize = new ResizeObserver(measure);
   resize.observe(document.body);
-  window.addEventListener("resize", measure);
+  window.addEventListener("resize", onResize);
   window.addEventListener("pointermove", onMove, { passive: true });
   document.documentElement.addEventListener("pointerleave", onLeave);
   const themeWatch = new MutationObserver(readTheme);
@@ -662,7 +709,8 @@ export function createStage({ canvas, sections, labels, reducedMotion, onReady, 
     cancelAnimationFrame(frame);
     resize.disconnect();
     themeWatch.disconnect();
-    window.removeEventListener("resize", measure);
+    window.removeEventListener("resize", onResize);
+    ruler.remove();
     window.removeEventListener("pointermove", onMove);
     document.documentElement.removeEventListener("pointerleave", onLeave);
     uniforms.uScreens.value.forEach((texture) => texture.dispose());

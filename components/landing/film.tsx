@@ -70,7 +70,7 @@ export function Film({ playing, onPlay }: { playing: boolean; onPlay: () => void
           </span>
         </button>
       )}
-      <figcaption className="mx-auto mt-3 w-fit rounded-full bg-background/85 px-3 py-1 text-center text-xs text-muted-foreground">
+      <figcaption className="mx-auto mt-3 w-fit text-balance rounded-2xl bg-background/85 px-3 py-1 text-center text-xs text-muted-foreground">
         Music:{" "}
         <a href="https://incompetech.com" className="underline underline-offset-2 hover:text-foreground">
           &ldquo;Tech Live&rdquo; by Kevin MacLeod

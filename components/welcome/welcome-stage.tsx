@@ -53,12 +53,13 @@ export function WelcomeStage({ step }: { step: number }) {
       .then(({ createStage }) => {
         if (cancelled || !canvas.current) return;
         const el = canvas.current;
+        const compact = window.matchMedia("(max-height: 740px)");
         dispose = createStage({
           canvas: el,
           sections: WELCOME_SCENES.map((scene) => ({ el, scene })),
           labels: [],
           // Matches the `compact:` variant in tailwind.config.ts.
-          shots: window.matchMedia("(max-height: 740px)").matches ? COMPACT : SHOTS,
+          shots: () => (compact.matches ? COMPACT : SHOTS),
           cue: () => ({ index: current.current, local: current.current === 1 ? stageBus.read : 0 }),
           reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
           onReady: () => {
@@ -80,5 +81,10 @@ export function WelcomeStage({ step }: { step: number }) {
   }, []);
 
   // Scrolls with the words, so a short screen never slides text over it.
-  return <canvas ref={canvas} aria-hidden className="stage-canvas" style={{ position: "absolute", height: "100dvh" }} />;
+  // The wrapper clips it: the canvas is taller than a phone's first screen.
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      <canvas ref={canvas} className="stage-canvas" style={{ position: "absolute" }} />
+    </div>
+  );
 }
